@@ -27,6 +27,37 @@ export function icons() {
     .querySelectorAll("[data-icon]")
     .forEach((node) => (node.outerHTML = icon(node.dataset.icon)));
 }
+
+// Mobile browsers can resize only the visual viewport when the keyboard opens.
+// Keep the open sheet within that area while preserving native pinch-to-zoom.
+export function fitMobileDialog(dialog) {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  function fit() {
+    if (!dialog.open || viewport.scale !== 1) {
+      dialog.style.removeProperty("--usable-height");
+      dialog.style.removeProperty("--keyboard-inset");
+      return;
+    }
+    const bottom = Math.max(
+      0,
+      document.documentElement.clientHeight -
+        viewport.height -
+        viewport.offsetTop,
+    );
+    dialog.style.setProperty(
+      "--usable-height",
+      Math.floor(viewport.height) + "px",
+    );
+    dialog.style.setProperty("--keyboard-inset", Math.round(bottom) + "px");
+  }
+  new MutationObserver(fit).observe(dialog, {
+    attributes: true,
+    attributeFilter: ["open"],
+  });
+  viewport.addEventListener("resize", fit);
+  viewport.addEventListener("scroll", fit);
+}
 export const methods = {
   dinheiro: "Dinheiro",
   pix: "Pix na entrega",

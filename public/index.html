@@ -2,7 +2,10 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#221c18" />
     <meta
       name="description"
@@ -42,6 +45,8 @@
         <img
           class="hero-image"
           src="/media/chapa.webp"
+          srcset="/media/chapa-540.webp 540w, /media/chapa.webp 1050w"
+          sizes="(max-width: 860px) 68vw, (max-width: 1240px) 63vw, 730px"
           fetchpriority="high"
           alt=""
         />
@@ -72,6 +77,7 @@
               ><input
                 id="search"
                 type="search"
+                enterkeyhint="search"
                 placeholder="Buscar no cardápio"
                 aria-label="Buscar no cardápio"
             /></label>

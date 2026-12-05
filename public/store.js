@@ -5,6 +5,7 @@ import {
   date,
   esc,
   icon,
+  fitMobileDialog,
   icons,
   imageFallback,
   methods,
@@ -18,6 +19,7 @@ import {
 } from "./shared.js";
 import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
 icons();
+fitMobileDialog($("modal"));
 imageFallback();
 let menu,
   category = "",
@@ -63,6 +65,7 @@ function dialog(label, html, view) {
   $("dialogBody").innerHTML = html;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
+  $("dialogBody").scrollTop = 0;
 }
 function close() {
   $("modal").close();

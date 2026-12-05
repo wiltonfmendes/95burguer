@@ -5,6 +5,7 @@ import {
   date,
   esc,
   icon,
+  fitMobileDialog,
   icons,
   methods,
   money,
@@ -13,6 +14,7 @@ import {
   toast,
 } from "./shared.js";
 icons();
+fitMobileDialog($("editor"));
 let catalog,
   tab = "orders",
   historyView = false,
@@ -244,6 +246,7 @@ function editor(title, body, onSave) {
   $("editorBody").innerHTML =
     `<h2>${title}</h2><form id="editForm">${body}<p class="error" id="editError" role="alert"></p><button class="primary full">Salvar</button></form>`;
   $("editor").showModal();
+  $("editorBody").scrollTop = 0;
   $("editForm").onsubmit = async (e) => {
     e.preventDefault();
     const b = e.target.querySelector("button");

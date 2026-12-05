@@ -170,15 +170,52 @@
 .login form input {
   font-size: 16px;
 }
-@media (max-width: 700px) {
+.order,
+.admin-row,
+.settings-form {
+  overflow-wrap: anywhere;
+}
+.order-head,
+.order-actions {
+  flex-wrap: wrap;
+}
+.admin-row > :first-child {
+  min-width: 0;
+}
+.row-actions {
+  flex-shrink: 0;
+}
+@media (max-width: 860px), (max-width: 1023px) and (max-height: 500px) {
   .kitchen-label {
     display: none;
   }
   .tabs {
-    gap: 2px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
   }
   .tabs button {
-    padding: 10px;
+    min-height: 44px;
+    padding: 8px 4px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .back-store {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .order-nav .primary,
+  .order-nav .secondary,
+  .settings-form .choice {
+    min-height: 44px;
+  }
+  .login {
+    margin-block: clamp(18px, 7vh, 45px);
+    padding: clamp(16px, 5vw, 26px);
+  }
+  #content {
+    padding-bottom: calc(25px + var(--safe-bottom));
   }
   .k-section,
   .order {
@@ -188,7 +225,7 @@
     margin-top: 20px;
   }
   .kitchen-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   }
   .row-actions {
     gap: 4px;
