@@ -8,6 +8,7 @@ import {
   icons,
   methods,
   money,
+  productPrice,
   stages,
   toast,
 } from "./shared.js";
@@ -176,7 +177,7 @@ function showMenu() {
   const m = menu();
   $("content").innerHTML =
     `<section class="k-section"><div class="section-head"><h2>Categorias</h2><button class="secondary" id="newCategory">+ Categoria</button></div>${m.categories.map((c, i) => `<div class="admin-row"><strong>${esc(c.name)}</strong><div class="row-actions">${action("Editar categoria", "pencil", 'data-cat="' + i + '"')}${action("Excluir categoria", "trash-2", 'data-delcat="' + i + '"')}</div></div>`).join("")}</section>
- <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div>${m.products.map((p, i) => `<div class="admin-row"><div><strong>${esc(p.name)}</strong><small>${money(p.price)} · ${p.available ? "Disponível" : "Pausado"}</small></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div></div>`).join("")}</section>`;
+ <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div>${m.products.map((p, i) => `<div class="admin-row"><div><strong>${esc(p.name)}</strong><small>${productPrice(p)} · ${p.available ? "Disponível" : "Pausado"}</small></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div></div>`).join("")}</section>`;
   $("newCategory").onclick = () => editCategory();
   $("newProduct").onclick = () =>
     m.categories.length ? editProduct() : toast("Crie uma categoria primeiro.");
@@ -298,10 +299,12 @@ function editProduct(i) {
       textarea("description", "Descrição", p.description, 'maxlength="500"') +
       field(
         "price",
-        "Preço em reais",
-        reais(p.price),
+        "Preço em reais (valor normal)",
+        reais(p.regularPrice ?? p.price),
         'required inputmode="decimal"',
       ) +
+      `<label class="choice"><input type="checkbox" name="onSale" ${p.regularPrice !== undefined ? "checked" : ""}> Em promoção</label>
+       <div id="saleField">${field("salePrice", "Preço promocional em reais", p.regularPrice !== undefined ? reais(p.price) : "", 'inputmode="decimal"')}</div>` +
       `<label>Categoria<select name="category">${menu()
         .categories.map(
           (c) =>
@@ -317,11 +320,16 @@ function editProduct(i) {
       `<label class="choice"><input name="available" type="checkbox" ${p.available ? "checked" : ""}> Disponível para pedidos</label>`,
     async (f) => {
       const m = structuredClone(menu());
+      const regularPrice = amount(f.price);
+      const price = f.onSale ? amount(f.salePrice) : regularPrice;
+      if (f.onSale && price >= regularPrice)
+        throw Error("O preço promocional deve ser menor que o preço normal.");
       m.products[i ?? m.products.length] = {
         id: p.id,
         name: f.name,
         description: f.description,
-        price: amount(f.price),
+        price,
+        ...(f.onSale ? { regularPrice } : {}),
         image: f.image.trim(),
         category: f.category,
         extras: pairs(f.extras, true),
@@ -330,6 +338,14 @@ function editProduct(i) {
       await persist(m);
     },
   );
+  const { onSale, salePrice } = $("editForm").elements;
+  function toggleSaleField() {
+    $("saleField").hidden = !onSale.checked;
+    salePrice.disabled = !onSale.checked;
+    salePrice.required = onSale.checked;
+  }
+  onSale.onchange = toggleSaleField;
+  toggleSaleField();
 }
 function settings() {
   const m = menu();

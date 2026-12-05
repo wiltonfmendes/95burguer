@@ -421,6 +421,23 @@ p {
   color: var(--red);
   font-size: 17px;
 }
+.sale-price {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+}
+.sale-price > span {
+  color: var(--sub);
+  font-size: 0.85em;
+}
+.sale-price > b,
+.food-copy .sale-price > b {
+  color: var(--green);
+}
+.food-copy > .sale-price {
+  margin-top: auto;
+}
 .plus {
   position: absolute;
   bottom: 16px;

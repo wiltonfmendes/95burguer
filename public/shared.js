@@ -1,5 +1,9 @@
 import { formatarMoeda, resolverLinkImagem } from "./legacy-utils.js";
 export const money = (c) => formatarMoeda(c / 100);
+export function productPrice(p) {
+  if (p.regularPrice === undefined) return `<b>${money(p.price)}</b>`;
+  return `<span class="sale-price"><span>De <del>${money(p.regularPrice)}</del></span> <b>por ${money(p.price)}</b></span>`;
+}
 export const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -57,7 +61,7 @@ export async function api(path, method = "GET", body) {
 let toastTimer;
 export function toast(msg) {
   const el = $("toast");
-  (document.querySelector('dialog[open]') || document.body).append(el);
+  (document.querySelector("dialog[open]") || document.body).append(el);
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toastTimer);

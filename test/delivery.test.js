@@ -6,6 +6,34 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { connect } from "../server/database.js";
 import { makeApp } from "../server/app.js";
+import { catalogSchema, priceOrder } from "../server/rules.js";
+import { initialMenu } from "../server/menu.js";
+
+test("promoção mantém preço normal e cobra o preço da oferta com adicionais", () => {
+  const menu = initialMenu(true);
+  const product = menu.products[0];
+  product.regularPrice = product.price;
+  product.price = 1590;
+  const input = {
+    customer: { zone: menu.zones[0].name },
+    method: "dinheiro",
+    lines: [{ id: product.id, qty: 2, extras: ["Ovo"], note: "" }],
+    expectedTotal: 4180,
+  };
+  const catalog = catalogSchema.parse(menu);
+  assert.equal(catalog.products[0].regularPrice, 2090);
+  const order = priceOrder(catalog, input);
+  assert.equal(order.lines[0].unit, 1840);
+  assert.equal(order.total, 4180);
+  for (const invalid of [1590, 1500, -1]) {
+    product.regularPrice = invalid;
+    assert.equal(catalogSchema.safeParse(menu).success, false);
+  }
+  delete product.regularPrice;
+  product.price = 2090;
+  assert.throws(() => priceOrder(menu, input), { status: 409 });
+  assert.equal(order.total, 4180);
+});
 
 test("pedido, repetição do envio, operação da cozinha e persistência", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "delivery95-"));

@@ -33,19 +33,28 @@ export const catalogSchema = z
       .refine((a) => uniqueBy(a, "id") && uniqueBy(a, "name")),
     products: z
       .array(
-        z.object({
-          id: label,
-          category: label,
-          name: label,
-          description: z.string().trim().max(500),
-          available: z.boolean(),
-          image: asset,
-          price: cents,
-          extras: z
-            .array(z.object({ name: label, price: cents }))
-            .max(30)
-            .refine((a) => uniqueBy(a, "name")),
-        }),
+        z
+          .object({
+            id: label,
+            category: label,
+            name: label,
+            description: z.string().trim().max(500),
+            available: z.boolean(),
+            image: asset,
+            price: cents,
+            regularPrice: cents.optional(),
+            extras: z
+              .array(z.object({ name: label, price: cents }))
+              .max(30)
+              .refine((a) => uniqueBy(a, "name")),
+          })
+          .refine(
+            (p) => p.regularPrice === undefined || p.regularPrice > p.price,
+            {
+              message: "O preço promocional deve ser menor que o preço normal.",
+              path: ["price"],
+            },
+          ),
       )
       .max(500)
       .refine((a) => uniqueBy(a, "id")),

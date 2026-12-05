@@ -10,6 +10,7 @@ import {
   methods,
   money,
   picture,
+  productPrice,
   save,
   stages,
   stored,
@@ -85,25 +86,40 @@ $("modal").addEventListener("close", () => {
 });
 function renderMenu() {
   const search = normalizarTexto($("search").value.trim());
-  const cats = menu.categories.filter((c) =>
-    menu.products.some((p) => p.category === c.id),
+  const offers = { id: "offers", name: "Promoções", items: [] };
+  const groups = new Map(
+    menu.categories.map((c) => [
+      c.id,
+      normalizarTexto(c.name.trim()) === "promocoes"
+        ? offers
+        : { id: "cat:" + c.id, name: c.name, items: [] },
+    ]),
   );
+  for (const p of menu.products) {
+    const group = groups.get(p.category);
+    if (group) group.items.push(p);
+    if (p.regularPrice !== undefined && group !== offers) offers.items.push(p);
+  }
+  const cats = [...new Set([offers, ...groups.values()])].filter(
+    (c) => c.items.length,
+  );
+  if (!cats.some((c) => c.id === category)) category = "";
   $("categories").innerHTML = [{ id: "", name: "Tudo" }, ...cats]
     .map(
       (c) =>
-        `<button class="chip ${c.id === category ? "selected" : ""}" data-category="${esc(c.id)}" aria-pressed="${c.id === category}">${icon(c.id ? "utensils" : "layout-grid")}${esc(c.name)}</button>`,
+        `<button class="chip ${c.id === category ? "selected" : ""}" data-category="${esc(c.id)}" aria-pressed="${c.id === category}">${icon(c.id === "offers" ? "flame" : c.id ? "utensils" : "layout-grid")}${esc(c.name)}</button>`,
     )
     .join("");
   const sections = cats
     .filter((c) => !category || category === c.id)
     .map((c) => {
-      const items = menu.products.filter(
+      const items = c.items.filter(
         (p) =>
-          p.category === c.id &&
+          (category || c === offers || p.regularPrice === undefined) &&
           normalizarTexto(p.name + " " + p.description).includes(search),
       );
       return items.length
-        ? `<section class="group"><div class="group-title"><h3>${esc(c.name)}</h3><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="cards">${items.map((p) => `<button class="food-card" data-product="${esc(p.id)}"><img src="${picture(p)}" alt="" data-fallback loading="lazy" width="162" height="134"><span class="food-copy"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small><b>${money(p.price)}</b></span><span class="plus">${icon("plus")}</span></button>`).join("")}</div></section>`
+        ? `<section class="group"><div class="group-title"><h3>${esc(c.name)}</h3><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="cards">${items.map((p) => `<button class="food-card" data-product="${esc(p.id)}"><img src="${picture(p)}" alt="" data-fallback loading="lazy" width="162" height="134"><span class="food-copy"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small>${productPrice(p)}</span><span class="plus">${icon("plus")}</span></button>`).join("")}</div></section>`
         : "";
     })
     .join("");
@@ -139,7 +155,7 @@ $("bagTop").onclick = showBag;
 function itemDialog(p) {
   dialog(
     "Personalizar lanche",
-    `<img class="product-photo" src="${picture(p)}" alt="" data-fallback>${!p.image && p.id === "8jkakoXsibFaUZ4Tezfh" ? '<small class="photo-credit">Foto ilustrativa</small>' : ""}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.description)}</p>
+    `<img class="product-photo" src="${picture(p)}" alt="" data-fallback>${!p.image && p.id === "8jkakoXsibFaUZ4Tezfh" ? '<small class="photo-credit">Foto ilustrativa</small>' : ""}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.description)}</p>${p.regularPrice !== undefined ? productPrice(p) : ""}
     <form id="customize">${p.extras.length ? `<fieldset><legend>Adicionais</legend>${p.extras.map((e, i) => `<label class="choice"><input type="checkbox" name="extra" value="${i}"><span>${esc(e.name)}</span><b>+ ${money(e.price)}</b></label>`).join("")}</fieldset>` : ""}
     <label>Observação <small>(opcional)</small><textarea name="note" maxlength="200" rows="2" placeholder="Ex. sem cebola"></textarea></label>
     <div class="item-bottom"><div class="step"><button type="button" id="down" aria-label="Diminuir">−</button><b id="qty">1</b><button type="button" id="up" aria-label="Aumentar">+</button></div><button class="primary" id="add">Adicionar</button></div></form>`,

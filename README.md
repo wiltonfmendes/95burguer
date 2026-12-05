@@ -21,6 +21,7 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
 2. Confira o bairro e a taxa, preencha o endereço e escolha como pagar na entrega. A confirmação grava o pedido no banco e abre o acompanhamento. O cliente também pode voltar por **Meus pedidos** ou guardar o link de acompanhamento.
 3. No painel, abra **Pedidos** e avance de recebido para em preparo, saiu para entrega e entregue. O cliente vê as mudanças com a página de acompanhamento aberta. Pedidos cancelados e entregues ficam no histórico.
 4. Em **Cardápio**, cadastre, edite, ordene categorias e controle produtos, adicionais, preços e disponibilidade. Em **Loja e entrega**, configure horários informativos, abertura manual, bairros, taxas, valor mínimo, previsão e formas de pagamento na entrega.
+   Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
 ## Dados iniciais da loja
