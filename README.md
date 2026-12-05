@@ -1,151 +1,51 @@
-# 95 Burger — Site de pedidos
+# 95 Burguer · Delivery
 
-Site de pedidos estilo iFood para hamburgueria (hambúrgueres, marmitas,
-cachorro-quente, bebidas, drinks etc). Sem meio de pagamento no site — o
-pedido cai formatado direto no WhatsApp da cozinha, e o pagamento é
-combinado com o motoboy na entrega.
+Aplicativo web de uma hamburgueria, em português, com cardápio, sacola, pedidos de entrega e painel da cozinha. A aplicação Node.js serve as páginas e a API na mesma origem. O PostgreSQL guarda os pedidos, o cardápio e as sessões da loja.
 
-## Estrutura dos arquivos
+## Rodar no PC
 
-```
-95burger/
-├── index.html          → site que o cliente usa para fazer pedidos
-├── admin.html          → painel para você gerenciar tudo
-├── css/style.css        → toda a aparência do site
-└── js/
-    ├── firebase-config.js  → suas chaves do Firebase (você preenche)
-    ├── utils.js             → funções auxiliares (preço, WhatsApp, imagens)
-    ├── app.js               → lógica do site do cliente
-    └── admin.js             → lógica do painel admin
+Use o Node.js 24 LTS e abra o terminal nesta pasta.
+
+```sh
+npm ci
+npm start
 ```
 
-## Por que Firebase?
+Abra [o cardápio local](http://127.0.0.1:3095) ou [o painel da cozinha](http://127.0.0.1:3095/admin). A primeira execução cria uma senha aleatória em `.local/senha-admin.txt`. Você também pode definir `ADMIN_PASSWORD` em um arquivo `.env`. O exemplo de configuração está em `.env.example`.
 
-Você precisa de um lugar para guardar o cardápio (categorias, produtos,
-preços, imagens) e o login do administrador — e que seja **gratuito**.
-O Firebase (do Google) tem um plano gratuito ("Spark") que cobre isso
-tranquilamente para uma hamburgueria: banco de dados (Firestore),
-login (Authentication) e hospedagem do site (Hosting), tudo sem custo
-dentro dos limites generosos do plano grátis.
+Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/database`. O processo atende apenas em loopback. Os dados permanecem após reiniciar. O primeiro carregamento local abre a loja com o bairro **Centro (teste)** e taxa de R$ 5,00 para experimentar o pedido.
 
-## Passo 1 — Criar o projeto Firebase
+## Fazer e atender um pedido
 
-1. Acesse **https://console.firebase.google.com** e clique em "Criar projeto".
-2. Dê um nome (ex: `95burger`) e siga o assistente (pode desativar o
-   Google Analytics, não é necessário).
-3. Dentro do projeto, no menu lateral, vá em **Compilação → Firestore Database**
-   e clique em "Criar banco de dados". Escolha "Iniciar em modo de produção"
-   e a região mais próxima (ex: `southamerica-east1` — São Paulo).
-4. Ainda no menu lateral, vá em **Compilação → Authentication**, clique em
-   "Vamos começar" e ative o método **E-mail/senha**.
-5. Em Authentication → aba "Users", clique em "Adicionar usuário" e crie
-   o e-mail e senha que você (administrador) vai usar para entrar no
-   painel `admin.html`.
+1. Escolha um produto. Marque os adicionais, escreva uma observação e ajuste a quantidade. A sacola fica salva neste navegador.
+2. Confira o bairro e a taxa, preencha o endereço e escolha como pagar na entrega. A confirmação grava o pedido no banco e abre o acompanhamento. O cliente também pode voltar por **Meus pedidos** ou guardar o link de acompanhamento.
+3. No painel, abra **Pedidos** e avance de recebido para em preparo, saiu para entrega e entregue. O cliente vê as mudanças com a página de acompanhamento aberta. Pedidos cancelados e entregues ficam no histórico.
+4. Em **Cardápio**, cadastre, edite, ordene categorias e controle produtos, adicionais, preços e disponibilidade. Em **Loja e entrega**, configure horários informativos, abertura manual, bairros, taxas, valor mínimo, previsão e formas de pagamento na entrega.
+5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
-## Passo 2 — Pegar as chaves do projeto
+## Dados iniciais da loja
 
-1. No menu lateral, clique na engrenagem ⚙️ → "Configurações do projeto".
-2. Role até "Seus apps" e clique no ícone **`</>`** (Web) para registrar um app.
-3. Dê um apelido (ex: "95burger-web") e clique em registrar — **não**
-   precisa marcar Firebase Hosting nessa tela.
-4. Copie o objeto `firebaseConfig` que aparece e cole no arquivo
-   `js/firebase-config.js`, substituindo os valores de exemplo.
+O catálogo inicial preserva os identificadores da categoria e do produto publicados no Firebase do 95 Burguer. Inclui X bacon a R$ 20,90, ovo a R$ 2,50 e hambúrguer extra a R$ 6,00, além do contato e do link de logo cadastrados. A fotografia do produto é ilustrativa e pode ser substituída no painel. A carga inicial acontece apenas quando o banco está vazio. Alterações posteriores são feitas no painel deste aplicativo. A sincronização com o Firebase antigo termina nessa cópia inicial.
 
-## Passo 3 — Definir as regras de segurança do Firestore
+## Publicar no Render com Supabase
 
-Por padrão o Firestore em "modo produção" bloqueia tudo. Você precisa
-permitir que qualquer visitante **leia** o cardápio, mas que só o
-administrador logado possa **alterar** os dados.
+1. Crie ou selecione um projeto PostgreSQL no Supabase. No menu **Connect**, copie a URI do **Session pooler**. Use uma conta do banco com permissão para criar o esquema `delivery95` e tabelas. Codifique caracteres especiais da senha na URI. Ative TLS com verificação de certificado conforme as instruções do projeto. Se precisar de uma CA própria, use o certificado fornecido pelo Supabase e a variável do Node `NODE_EXTRA_CA_CERTS`.
+2. Coloque esta versão em um repositório que o Render possa ler. Crie um Blueprint apontando para `render.yaml`. Também é possível criar um Web Service Node manualmente com build `npm ci --omit=dev`, início `npm start` e health check `/health`.
+3. Configure os segredos `DATABASE_URL` e `ADMIN_PASSWORD` (mínimo de 12 caracteres). O Blueprint define `NODE_ENV=production`. O servidor usa a porta entregue pelo Render e cria suas tabelas no primeiro início.
+4. Entre em `/admin`. Uma base nova de produção começa com a loja fechada. Cadastre bairros e taxas reais, confira o cardápio e os meios de pagamento, informe a previsão de entrega e abra a loja. Faça um pedido de conferência pelo endereço HTTPS do serviço.
 
-No console do Firebase, vá em **Firestore Database → Regras** e cole:
+A API acessa o banco pelo servidor. O esquema `delivery95` é privado e deve ficar fora dos esquemas expostos pela Data API do Supabase. A senha administrativa, a conexão e os dados locais ficam fora do Git. A aplicação calcula os valores em centavos, registra uma cópia dos itens vendidos e reconhece reenvios da mesma tentativa. O link de acompanhamento mostra o resumo do pedido e a etapa. Endereço e telefone ficam no painel autenticado.
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-  }
-}
+Consulte a [documentação de serviços Node do Render](https://render.com/docs/deploy-node-express-app) e as [opções de conexão do Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres).
+
+## Verificação
+
+```sh
+npm test
 ```
 
-Clique em "Publicar". Isso significa: qualquer pessoa pode ver o
-cardápio (necessário para o site funcionar), mas só quem estiver
-logado no painel admin pode criar, editar ou excluir algo.
+O teste de integração usa um banco temporário. Ele verifica valores, adicionais, bairro, sessão da cozinha, transições de status, reenvio simultâneo, conflito de edição, fechamento da loja e persistência após reabrir o banco.
 
-## Passo 4 — Colocar as imagens no Google Drive
+## Recursos visuais
 
-Para cada imagem (logo, foto de cada produto):
-
-1. Faça upload da imagem no seu Google Drive normalmente.
-2. Clique com o botão direito → "Compartilhar" → mude o acesso para
-   **"Qualquer pessoa com o link"** (função: Leitor).
-3. Copie o link (algo como
-   `https://drive.google.com/file/d/1AbC2dEfG.../view?usp=sharing`).
-4. Cole esse link exatamente assim no campo de imagem do painel admin
-   — o site converte automaticamente para o formato de exibição.
-
-Se preferir, qualquer outro link direto de imagem (Imgur, um CDN
-próprio, etc.) também funciona normalmente.
-
-## Passo 5 — Testar localmente
-
-Abra a pasta `95burger` com qualquer servidor local simples. Duas opções:
-
-- **VS Code**: instale a extensão "Live Server" e clique em "Go Live"
-  com o `index.html` aberto.
-- **Sem instalar nada**: com Python instalado, rode no terminal, dentro
-  da pasta do projeto: `python3 -m http.server 8080` e acesse
-  `http://localhost:8080` no navegador.
-
-Acesse `/admin.html` para entrar no painel e cadastrar suas categorias
-(ex: Hambúrgueres, Marmitas, Cachorro-quente, Bebidas, Drinks) e depois
-os produtos de cada uma.
-
-> Abrir o `index.html` direto com duplo-clique (`file://`) não funciona
-> bem com o Firebase — use sempre um servidor local ou o site já publicado.
-
-## Passo 6 — Publicar de graça
-
-**Opção recomendada — Firebase Hosting** (mesmo projeto que você já criou):
-
-1. Instale o Node.js (https://nodejs.org) se ainda não tiver.
-2. No terminal, dentro da pasta do projeto, rode:
-   ```
-   npm install -g firebase-tools
-   firebase login
-   firebase init hosting
-   ```
-3. Nas perguntas do `firebase init`: escolha o projeto que você criou,
-   responda `.` (a própria pasta atual) como diretório público, `N` para
-   "single-page app", e `N` para sobrescrever o `index.html`.
-4. Rode `firebase deploy`. Ao final ele mostra o link público do site
-   (algo como `https://95burger.web.app`).
-
-**Alternativa — Netlify**: crie uma conta grátis em netlify.com, arraste
-a pasta do projeto para a área de deploy do site deles. Funciona igual,
-pois o site é só HTML/CSS/JS estático conversando com o Firebase.
-
-## Como funciona o pedido
-
-1. O cliente monta o carrinho, personaliza os itens (adicionais e
-   observações) e preenche nome, telefone e endereço.
-2. Ao confirmar, o site monta uma mensagem já formatada com todos os
-   itens, adicionais, observações e o total, e abre o WhatsApp
-   automaticamente (`wa.me`) já com o número da cozinha e a mensagem
-   pronta para enviar.
-3. Não há cobrança dentro do site — o motoboy leva a maquininha e
-   acerta o pagamento na entrega, como combinado.
-
-## Dúvidas comuns
-
-- **"Mudei o WhatsApp no admin e não atualizou no site do cliente"** —
-  o cliente precisa recarregar a página; a configuração é buscada a
-  cada carregamento.
-- **"A imagem não aparece"** — confira se o compartilhamento do Google
-  Drive está como "Qualquer pessoa com o link". Se estiver restrito,
-  a imagem não carrega para os visitantes.
-- **Adicionar mais administradores** — crie outro usuário em
-  Authentication → Users com o e-mail da pessoa.
+As fotos ilustrativas são servidas localmente em WebP. A fonte Barlow Condensed e os ícones Lucide têm licenças na pasta `public/media`. [Foto da capa](https://images.unsplash.com/photo-1568901346375-23c9450c58cd) e [foto do lanche](https://images.unsplash.com/photo-1550547660-d9450f859349).

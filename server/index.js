@@ -1,0 +1,38 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { connect } from "./database.js";
+import { makeApp } from "./app.js";
+const production = process.env.NODE_ENV === "production";
+let password = process.env.ADMIN_PASSWORD;
+if (!password && !production) {
+  await mkdir(".local", { recursive: true });
+  const file = ".local/senha-admin.txt";
+  try {
+    password = (await readFile(file, "utf8")).trim();
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+    password = randomBytes(16).toString("base64url");
+    await writeFile(file, password, { flag: "wx", mode: 0o600 });
+  }
+  console.log("Senha do painel de testes em " + resolve(file));
+}
+if (!password || password.length < 12)
+  throw Error("Defina ADMIN_PASSWORD com pelo menos 12 caracteres.");
+const db = await connect({
+  url: process.env.DATABASE_URL,
+  directory: resolve(".local/database"),
+  production,
+});
+const host = production ? "0.0.0.0" : "127.0.0.1";
+const port = Number(process.env.PORT || 3095);
+const server = makeApp(db, { password, production }).listen(port, host, () =>
+  console.log("95 Burguer em http://" + host + ":" + port),
+);
+const stop = () =>
+  server.close(async () => {
+    await db.close();
+    process.exit(0);
+  });
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

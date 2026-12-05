@@ -1,0 +1,260 @@
+import express from "express";
+import compression from "compression";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
+import {
+  randomUUID,
+  randomBytes,
+  createHash,
+  timingSafeEqual,
+} from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import {
+  catalogSchema,
+  orderSchema,
+  priceOrder,
+  fail,
+  nextStates,
+} from "./rules.js";
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+const first = async (db, sql, params = []) =>
+  (await db.query(sql, params)).rows[0];
+const receipt = (r) => ({
+  id: r.id,
+  token: r.token,
+  state: r.state,
+  total: r.details.total,
+  created: r.created_at,
+  estimate: r.details.estimate,
+  lines: r.details.lines.map(({ name, qty }) => ({ name, qty })),
+});
+const limiter = (minutes, limit) =>
+  rateLimit({
+    windowMs: minutes * 60000,
+    limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Muitas tentativas. Aguarde alguns minutos." },
+  });
+export function makeApp(db, { password, production = false }) {
+  const app = express();
+  app.disable("x-powered-by");
+  if (production) app.set("trust proxy", 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          "img-src": ["'self'", "https:", "data:"],
+          "script-src": ["'self'"],
+          "style-src": ["'self'"],
+          "upgrade-insecure-requests": production ? [] : null,
+        },
+      },
+    }),
+  );
+  app.use(
+    "/api",
+    (req, res, next) => {
+      res.set("Cache-Control", "no-store");
+      if (
+        !["GET", "HEAD"].includes(req.method) &&
+        req.headers.origin &&
+        new URL(req.headers.origin).host !== req.get("host")
+      )
+        return res.status(403).json({ error: "Origem inválida." });
+      next();
+    },
+    express.json({ limit: "512kb" }),
+  );
+  const catalogSql = "SELECT version,data FROM delivery95.catalog WHERE id=1";
+  app.get("/health", async (req, res) => {
+    await db.query("SELECT 1");
+    res.json({ ok: true });
+  });
+  app.get("/api/menu", async (req, res) => {
+    const { version, data } = await first(db, catalogSql);
+    res.json({
+      version,
+      ...data,
+      products: data.products.filter((p) => p.available),
+    });
+  });
+  app.post("/api/orders", limiter(10, 50), async (req, res) => {
+    const input = orderSchema.parse(req.body);
+    const fingerprint = hash(JSON.stringify(input));
+    const row = await db.transaction(async (tx) => {
+      const find = () =>
+        first(tx, "SELECT * FROM delivery95.orders WHERE request_id=$1", [
+          input.key,
+        ]);
+      let order = await find();
+      if (!order) {
+        const { version, data } = await first(tx, catalogSql + " FOR SHARE");
+        if (version !== input.version)
+          throw fail(
+            "O cardápio mudou. Confira sua sacola e confirme novamente.",
+            409,
+          );
+        const details = priceOrder(data, input);
+        order = await first(
+          tx,
+          `INSERT INTO delivery95.orders(request_id,fingerprint,token,details)
+          VALUES($1,$2,$3,$4) ON CONFLICT(request_id) DO NOTHING RETURNING *`,
+          [input.key, fingerprint, randomUUID(), JSON.stringify(details)],
+        );
+        order ??= await find();
+      }
+      if (order.fingerprint !== fingerprint)
+        throw fail("Essa tentativa já corresponde a outro pedido.", 409);
+      return order;
+    });
+    res.status(201).json(receipt(row));
+  });
+  app.get("/api/orders/:token", async (req, res) => {
+    const token = z.uuid().parse(req.params.token);
+    const row = await first(
+      db,
+      "SELECT * FROM delivery95.orders WHERE token=$1",
+      [token],
+    );
+    if (!row) throw fail("Pedido não encontrado.", 404);
+    res.json(receipt(row));
+  });
+  const cookie = "cozinha95";
+  const cookieOptions = {
+    httpOnly: true,
+    secure: production,
+    sameSite: "strict",
+    path: "/api/admin",
+  };
+  const session = (req) =>
+    hash(
+      (req.headers.cookie || "")
+        .split(";")
+        .map((c) => c.trim())
+        .find((c) => c.startsWith(cookie + "="))
+        ?.slice(cookie.length + 1) || "",
+    );
+  app.post("/api/admin/login", limiter(15, 12), async (req, res) => {
+    const input = z.object({ password: z.string().max(512) }).parse(req.body);
+    if (
+      !timingSafeEqual(
+        Buffer.from(hash(input.password)),
+        Buffer.from(hash(password)),
+      )
+    )
+      throw fail("Senha incorreta.", 401);
+    const key = randomBytes(32).toString("hex");
+    await db.query("DELETE FROM delivery95.sessions WHERE expires<=now()");
+    await db.query(
+      "INSERT INTO delivery95.sessions VALUES ($1,now()+interval '12 hours')",
+      [hash(key)],
+    );
+    res
+      .cookie(cookie, key, { ...cookieOptions, maxAge: 12 * 3600000 })
+      .json({ ok: true });
+  });
+  app.use("/api/admin", async (req, res, next) => {
+    if (
+      !(await first(
+        db,
+        "SELECT 1 FROM delivery95.sessions WHERE token=$1 AND expires>now()",
+        [session(req)],
+      ))
+    )
+      throw fail("Entre para acessar a cozinha.", 401);
+    next();
+  });
+  app.post("/api/admin/logout", async (req, res) => {
+    await db.query("DELETE FROM delivery95.sessions WHERE token=$1", [
+      session(req),
+    ]);
+    res.clearCookie(cookie, cookieOptions).json({ ok: true });
+  });
+  app.get("/api/admin/menu", async (req, res) =>
+    res.json(await first(db, catalogSql)),
+  );
+  app.put("/api/admin/menu", async (req, res) => {
+    const { version, data } = z
+      .object({ version: z.number().int().positive(), data: catalogSchema })
+      .parse(req.body);
+    const row = await first(
+      db,
+      "UPDATE delivery95.catalog SET data=$1,version=version+1 WHERE id=1 AND version=$2 RETURNING version,data",
+      [JSON.stringify(data), version],
+    );
+    if (!row)
+      throw fail(
+        "Outra pessoa alterou o cardápio. Atualize o painel antes de salvar.",
+        409,
+      );
+    res.json(row);
+  });
+  app.get("/api/admin/orders", async (req, res) => {
+    const closed = req.query.history === "1";
+    const before = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(2147483647)
+      .parse(req.query.before || 2147483647);
+    const orders = await db.query(
+      `SELECT id,state,created_at,updated_at,details FROM delivery95.orders
+      WHERE (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
+      [closed, before],
+    );
+    res.json(orders.rows);
+  });
+  app.patch("/api/admin/orders/:id", async (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const { from, to } = z
+      .object({
+        from: z.enum(Object.keys(nextStates)),
+        to: z.enum(Object.keys(nextStates)),
+      })
+      .parse(req.body);
+    if (!nextStates[from].includes(to)) throw fail("Etapa inválida.");
+    const row = await first(
+      db,
+      "UPDATE delivery95.orders SET state=$1,updated_at=now() WHERE id=$2 AND state=$3 RETURNING id,state",
+      [to, id, from],
+    );
+    if (!row) throw fail("O pedido já foi atualizado. Recarregue a fila.", 409);
+    res.json(row);
+  });
+  app.use("/api", (req, res) =>
+    res.status(404).json({ error: "Recurso não encontrado." }),
+  );
+  app.get("/admin", (req, res) => res.redirect("/admin.html"));
+  app.use(
+    compression(),
+    express.static(fileURLToPath(new URL("../public", import.meta.url)), {
+      index: "index.html",
+      setHeaders(res, path) {
+        if (/\.(woff2|webp|svg)$/.test(path))
+          res.set("Cache-Control", "public, max-age=86400");
+      },
+    }),
+  );
+  app.use((err, req, res, next) => {
+    if (err instanceof z.ZodError)
+      return res
+        .status(400)
+        .json({
+          error: "Confira os campos informados.",
+          fields: err.issues.map((i) => i.path.join(".")),
+        });
+    const status = err.status || 500;
+    if (status >= 500) console.error("Falha interna", err.name, err.code || "");
+    res
+      .status(status)
+      .json({
+        error:
+          status >= 500
+            ? "Não conseguimos concluir agora. Tente novamente."
+            : err.message,
+      });
+  });
+  return app;
+}

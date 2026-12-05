@@ -1,0 +1,424 @@
+import {
+  $,
+  api,
+  code,
+  date,
+  esc,
+  icon,
+  icons,
+  imageFallback,
+  methods,
+  money,
+  picture,
+  save,
+  stages,
+  stored,
+  toast,
+} from "./shared.js";
+import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
+icons();
+imageFallback();
+let menu,
+  category = "",
+  cart = stored("bag", null),
+  screen = "",
+  timer,
+  activeToken,
+  checkoutDraft = {};
+if (!Array.isArray(cart)) {
+  try {
+    cart = (JSON.parse(localStorage.getItem("95burger_carrinho")) || []).map(
+      (l) => ({
+        id: l.produtoId,
+        name: l.nome,
+        qty: l.quantidade,
+        extras: l.extrasEscolhidos.map((e) => e.nome),
+        note: l.observacao || "",
+      }),
+    );
+  } catch {
+    cart = [];
+  }
+  save("bag", cart);
+}
+const product = (id) => menu?.products.find((p) => p.id === id);
+function unit(line) {
+  const p = product(line.id);
+  if (!p || line.extras.some((n) => !p.extras.some((e) => e.name === n)))
+    return null;
+  return (
+    p.price +
+    p.extras
+      .filter((e) => line.extras.includes(e.name))
+      .reduce((sum, e) => sum + e.price, 0)
+  );
+}
+const subtotal = () => cart.reduce((sum, l) => sum + (unit(l) ?? 0) * l.qty, 0);
+function dialog(label, html, view) {
+  const modal = $("modal");
+  clearTimeout(timer);
+  screen = view;
+  $("dialogLabel").textContent = label;
+  $("dialogBody").innerHTML = html;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
+function close() {
+  $("modal").close();
+}
+$("close").onclick = close;
+$("modal").addEventListener("click", (e) => {
+  if (e.target === $("modal")) {
+    const r = $("modal").getBoundingClientRect();
+    if (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    )
+      close();
+  }
+});
+$("modal").addEventListener("close", () => {
+  clearTimeout(timer);
+  screen = "";
+});
+function renderMenu() {
+  const search = normalizarTexto($("search").value.trim());
+  const cats = menu.categories.filter((c) =>
+    menu.products.some((p) => p.category === c.id),
+  );
+  $("categories").innerHTML = [{ id: "", name: "Tudo" }, ...cats]
+    .map(
+      (c) =>
+        `<button class="chip ${c.id === category ? "selected" : ""}" data-category="${esc(c.id)}" aria-pressed="${c.id === category}">${icon(c.id ? "utensils" : "layout-grid")}${esc(c.name)}</button>`,
+    )
+    .join("");
+  const sections = cats
+    .filter((c) => !category || category === c.id)
+    .map((c) => {
+      const items = menu.products.filter(
+        (p) =>
+          p.category === c.id &&
+          normalizarTexto(p.name + " " + p.description).includes(search),
+      );
+      return items.length
+        ? `<section class="group"><div class="group-title"><h3>${esc(c.name)}</h3><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="cards">${items.map((p) => `<button class="food-card" data-product="${esc(p.id)}"><img src="${picture(p)}" alt="" data-fallback loading="lazy" width="162" height="134"><span class="food-copy"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small><b>${money(p.price)}</b></span><span class="plus">${icon("plus")}</span></button>`).join("")}</div></section>`
+        : "";
+    })
+    .join("");
+  $("products").innerHTML =
+    sections || '<p class="empty-note">Nenhum item encontrado.</p>';
+}
+function bagHTML() {
+  if (!cart.length)
+    return `<div class="empty-bag"><div class="bag-art">${icon("shopping-bag")}</div><strong>Sua sacola está vazia</strong><p>Escolha um lanche no cardápio<br>para começar seu pedido.</p></div>`;
+  return `<div class="bag-lines">${cart.map((l, i) => `<div class="bag-line"><div><strong>${esc(product(l.id)?.name || l.name)}</strong><small>${esc(l.extras.join(", "))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ""}</div><div class="bag-controls"><div class="quantity-row"><div class="step"><button data-minus="${i}" aria-label="Diminuir quantidade">−</button><b>${l.qty}</b><button data-plus="${i}" aria-label="Aumentar quantidade">+</button></div><button class="remove-item" data-remove="${i}" aria-label="Remover ${esc(l.name)}">${icon("trash-2")}</button></div><b>${unit(l) === null ? "Indisponível" : money(unit(l) * l.qty)}</b></div></div>`).join("")}</div>
+    <div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><p class="hint">Entrega calculada pelo bairro.</p>
+    <button class="primary full" data-checkout ${!menu?.open || cart.some((l) => unit(l) === null) || subtotal() < menu.minimum ? "disabled" : ""}>Continuar pedido ${icon("arrow-right")}</button>
+    ${!menu?.open ? '<p class="hint">A loja está fechada.</p>' : subtotal() < menu.minimum ? `<p class="hint">Pedido mínimo de ${money(menu.minimum)}.</p>` : ""}`;
+}
+function drawBag() {
+  const count = cart.reduce((s, l) => s + l.qty, 0);
+  $("count").textContent = count;
+  $("sideBag").innerHTML = bagHTML();
+  $("mobileBag").hidden = !count;
+  $("mobileBag").innerHTML =
+    `${icon("shopping-bag")} Ver sacola (${count}) <b>${money(subtotal())}</b>`;
+  if (screen === "bag") $("dialogBody").innerHTML = bagHTML();
+}
+function changed() {
+  save("bag", cart);
+  drawBag();
+}
+function showBag() {
+  if (menu) dialog("Sua sacola", bagHTML(), "bag");
+}
+$("mobileBag").onclick = showBag;
+$("bagTop").onclick = showBag;
+function itemDialog(p) {
+  dialog(
+    "Personalizar lanche",
+    `<img class="product-photo" src="${picture(p)}" alt="" data-fallback>${!p.image && p.id === "8jkakoXsibFaUZ4Tezfh" ? '<small class="photo-credit">Foto ilustrativa</small>' : ""}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.description)}</p>
+    <form id="customize">${p.extras.length ? `<fieldset><legend>Adicionais</legend>${p.extras.map((e, i) => `<label class="choice"><input type="checkbox" name="extra" value="${i}"><span>${esc(e.name)}</span><b>+ ${money(e.price)}</b></label>`).join("")}</fieldset>` : ""}
+    <label>Observação <small>(opcional)</small><textarea name="note" maxlength="200" rows="2" placeholder="Ex. sem cebola"></textarea></label>
+    <div class="item-bottom"><div class="step"><button type="button" id="down" aria-label="Diminuir">−</button><b id="qty">1</b><button type="button" id="up" aria-label="Aumentar">+</button></div><button class="primary" id="add">Adicionar</button></div></form>`,
+    "product",
+  );
+  let qty = 1;
+  const f = $("customize");
+  const extras = () =>
+    new FormData(f).getAll("extra").map((i) => p.extras[Number(i)]);
+  const refresh = () => {
+    $("qty").textContent = qty;
+    $("down").disabled = qty === 1;
+    $("up").disabled = qty === 30;
+    $("add").textContent =
+      "Adicionar · " +
+      money(qty * (p.price + extras().reduce((s, e) => s + e.price, 0)));
+  };
+  $("up").onclick = () => {
+    qty++;
+    refresh();
+  };
+  $("down").onclick = () => {
+    qty--;
+    refresh();
+  };
+  f.onchange = refresh;
+  refresh();
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (cart.length >= 50)
+      return toast("A sacola comporta até 50 itens diferentes.");
+    cart.push({
+      id: p.id,
+      name: p.name,
+      qty,
+      extras: extras().map((e) => e.name),
+      note: f.elements.note.value.trim(),
+    });
+    changed();
+    close();
+    toast(p.name + " adicionado à sacola.");
+  };
+}
+function deliveryInfo() {
+  if (!menu) return;
+  dialog(
+    "Entrega",
+    `${menu.logo ? `<img class="store-logo" alt="" data-store-logo src="${esc(resolverLinkImagem(menu.logo))}">` : ""}<h2>Entrega da loja</h2><p>${esc(menu.name)} · ${menu.open ? "Aberta agora" : "Fechada agora"}</p>${menu.hours ? `<p>Horário: ${esc(menu.hours)}</p>` : ""}${menu.estimate ? `<p>Previsão: ${esc(menu.estimate)}</p>` : ""}<p>Pedido mínimo de ${money(menu.minimum)}.</p><h3>Bairros atendidos</h3>${menu.zones.map((z) => `<div class="sum"><span>${esc(z.name)}</span><b>${money(z.fee)}</b></div>`).join("") || "<p>Consulte a loja.</p>"}${contact()}`,
+    "info",
+  );
+}
+function contact() {
+  return menu?.whatsapp
+    ? `<a class="secondary full" target="_blank" rel="noopener" href="https://wa.me/${esc(menu.whatsapp)}">${icon("message-circle")} Conversar com a loja</a>`
+    : "";
+}
+$("deliveryInfo").onclick = deliveryInfo;
+function checkout() {
+  const input = (name, label, extra = "") =>
+    `<label>${label}<input name="${name}" value="${esc(checkoutDraft[name])}" ${extra}></label>`;
+  dialog(
+    "Finalizar pedido",
+    `<h2>Dados da entrega</h2><form id="checkout"><div class="fields">
+ ${input("name", "Seu nome", 'required minlength="2" maxlength="90" autocomplete="name"')}${input("phone", "Celular com DDD", 'type="tel" required maxlength="18" autocomplete="tel" placeholder="(00) 99999-9999"')}
+ <label>Bairro<select name="zone" required><option value="">Escolha seu bairro</option>${menu.zones.map((z) => `<option value="${esc(z.name)}">${esc(z.name)} · ${money(z.fee)}</option>`).join("")}</select></label>
+ <div class="split">${input("street", "Rua ou avenida", 'required minlength="2" maxlength="130" autocomplete="address-line1"')}${input("number", "Número", 'required maxlength="15"')}</div>
+ ${input("complement", "Complemento ou referência", 'maxlength="160" autocomplete="address-line2"')}${input("note", "Observação para a entrega", 'maxlength="250" placeholder="Ex. preciso de troco para R$ 50"')}
+ <label>Pagamento na entrega<select name="method" required>${menu.methods.map((m) => `<option value="${m}">${methods[m]}</option>`).join("")}</select></label></div><div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full">Confirmar pedido ${icon("arrow-right")}</button></form>`,
+    "checkout",
+  );
+  const form = $("checkout");
+  form.elements.zone.value = checkoutDraft.zone || "";
+  if (menu.methods.includes(checkoutDraft.method))
+    form.elements.method.value = checkoutDraft.method;
+  const update = () => {
+    checkoutDraft = Object.fromEntries(new FormData(form));
+    const z = menu.zones.find((z) => z.name === checkoutDraft.zone);
+    $("totals").innerHTML =
+      `<div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><div class="sum"><span>Entrega</span><b>${z ? money(z.fee) : "Escolha o bairro"}</b></div><div class="sum total"><span>Total</span><b>${z ? money(subtotal() + z.fee) : "—"}</b></div>`;
+  };
+  form.oninput = update;
+  update();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    update();
+    const { method, ...customer } = checkoutDraft;
+    customer.phone = customer.phone.replace(/\D/g, "");
+    if (!/^\d{10,11}$/.test(customer.phone)) {
+      $("checkoutError").textContent = "Informe o celular com DDD.";
+      return;
+    }
+    const z = menu.zones.find((z) => z.name === customer.zone);
+    if (!z) return;
+    const payload = {
+      key: crypto.randomUUID(),
+      version: menu.version,
+      customer,
+      method,
+      expectedTotal: subtotal() + z.fee,
+      lines: cart.map(({ id, qty, extras, note }) => ({
+        id,
+        qty,
+        extras,
+        note,
+      })),
+    };
+    form.querySelector("button").disabled = true;
+    try {
+      save("pending", payload);
+      await sendPending(payload);
+    } catch (err) {
+      if (screen === "checkout") {
+        $("checkoutError").textContent = err.message;
+        form.querySelector("button").disabled = false;
+      } else toast(err.message);
+    }
+  };
+}
+async function sendPending(payload) {
+  let order;
+  try {
+    order = await api("/orders", "POST", payload);
+  } catch (err) {
+    if (err.status && err.status < 500 && err.status !== 429) {
+      save("pending", null);
+      if (err.status === 409) {
+        await loadMenu();
+        showBag();
+      }
+    } else {
+      dialog(
+        "Confirmar envio",
+        '<h2>Confira seu pedido</h2><p>A confirmação ainda não chegou. Consulte a tentativa antes de fazer outro pedido.</p><button class="primary full" id="retryOrder">Verificar pedido</button>',
+        "pending",
+      );
+      $("retryOrder").onclick = () =>
+        sendPending(payload).catch((e) => toast(e.message));
+    }
+    throw err;
+  }
+  save(
+    "history",
+    [
+      order,
+      ...stored("history", []).filter((o) => o.token !== order.token),
+    ].slice(0, 30),
+  );
+  save("pending", null);
+  cart = [];
+  checkoutDraft = {};
+  changed();
+  track(order.token, order);
+}
+function guardCheckout() {
+  const pending = stored("pending", null);
+  if (pending) sendPending(pending).catch((e) => toast(e.message));
+  else checkout();
+}
+function drawTracking(o) {
+  const sequence = ["recebido", "preparando", "saiu", "entregue"];
+  dialog(
+    "Acompanhar pedido",
+    `<div class="track-head">${icon(o.state === "cancelado" ? "x" : "receipt-text")}<h2>Pedido ${code(o.id)}</h2></div><p>${date(o.created)} · ${money(o.total)}</p>${o.state === "cancelado" ? '<p class="error">A loja cancelou este pedido.</p>' : `<ol class="timeline">${sequence.map((s, i) => `<li class="${i <= sequence.indexOf(o.state) ? "done" : ""}"><span>${icon(i <= sequence.indexOf(o.state) ? "check" : "clock-3")}</span>${stages[s]}</li>`).join("")}</ol>`}${o.estimate ? `<p>Previsão informada: ${esc(o.estimate)}</p>` : ""}<div class="summary-box">${o.lines.map((l) => `<div>${l.qty} × ${esc(l.name)}</div>`).join("")}</div><button class="secondary full" id="copyLink">Copiar link do pedido</button>${contact()}<p class="hint" id="trackNote" role="status"></p>`,
+    "tracking",
+  );
+  $("copyLink").onclick = async () => {
+    const url = location.origin + "/#pedido=" + o.token;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Link copiado.");
+    } catch {
+      $("trackNote").textContent = url;
+    }
+  };
+}
+async function track(token, initial) {
+  activeToken = token;
+  dialog("Acompanhar pedido", "<p>Buscando pedido…</p>", "tracking");
+  let lastState;
+  async function refresh(data) {
+    try {
+      const o = data || (await api("/orders/" + encodeURIComponent(token)));
+      if (screen !== "tracking" || activeToken !== token) return;
+      if (lastState !== o.state) {
+        drawTracking(o);
+        lastState = o.state;
+        const h = stored("history", []);
+        if (h.some((x) => x.token === token))
+          save(
+            "history",
+            h.map((x) => (x.token === token ? o : x)),
+          );
+      } else if ($("trackNote")) $("trackNote").textContent = "";
+      if (["entregue", "cancelado"].includes(o.state)) return;
+    } catch (err) {
+      if (screen !== "tracking" || activeToken !== token) return;
+      if (!$("trackNote")) $("dialogBody").innerHTML = '<p id="trackNote"></p>';
+      $("trackNote").textContent = err.message;
+      if (err.status === 404 || err.status === 400) return;
+    }
+    timer = setTimeout(() => refresh(), 7000);
+  }
+  await refresh(initial);
+}
+$("myOrders").onclick = () => {
+  const h = stored("history", []);
+  dialog(
+    "Meus pedidos",
+    `<h2>Meus pedidos</h2>${h.length ? h.map((o) => `<button class="history-line" data-track="${esc(o.token)}"><span><strong>Pedido ${code(o.id)}</strong><small>${date(o.created)} · ${stages[o.state]}</small></span><b>${money(o.total)}</b>${icon("chevron-right")}</button>`).join("") : '<p class="empty-note">Os pedidos feitos neste navegador aparecem aqui.</p>'}`,
+    "history",
+  );
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.hasAttribute("data-category")) {
+    category = b.dataset.category;
+    renderMenu();
+  }
+  if (b.dataset.product) itemDialog(product(b.dataset.product));
+  if (b.dataset.track) track(b.dataset.track);
+  if (b.hasAttribute("data-checkout")) guardCheckout();
+  if (b.dataset.remove !== undefined) {
+    cart.splice(Number(b.dataset.remove), 1);
+    changed();
+    return;
+  }
+  if (b.dataset.minus !== undefined || b.dataset.plus !== undefined) {
+    const i = Number(b.dataset.minus ?? b.dataset.plus);
+    if (!cart[i]) return;
+    cart[i].qty = Math.min(
+      30,
+      cart[i].qty + (b.dataset.minus !== undefined ? -1 : 1),
+    );
+    if (cart[i].qty < 1) cart.splice(i, 1);
+    changed();
+  }
+});
+$("search").oninput = () => {
+  if (menu) renderMenu();
+};
+async function loadMenu() {
+  menu = await api("/menu");
+  $("modal").setAttribute("aria-labelledby", "dialogLabel");
+  document.querySelector(".brand span").textContent = /^95\s*burgu?er$/i.test(
+    menu.name,
+  )
+    ? "BURGUER"
+    : menu.name;
+  document
+    .querySelector(".brand")
+    .setAttribute("aria-label", menu.name + ", início");
+  document.title = menu.name + " · Delivery";
+  $("openState").textContent = menu.open ? "Aberto agora" : "Fechado agora";
+  $("openState").classList.toggle("closed", !menu.open);
+  $("deliveryInfo").innerHTML =
+    icon("bike") +
+    " " +
+    (menu.estimate ? esc(menu.estimate) : "Informações de entrega") +
+    " " +
+    icon("chevron-right");
+  renderMenu();
+  drawBag();
+}
+async function start() {
+  try {
+    await loadMenu();
+  } catch (err) {
+    $("openState").textContent = "Loja indisponível";
+    $("products").innerHTML =
+      '<p class="error">' +
+      esc(err.message) +
+      '</p><button class="secondary" id="retryMenu">Recarregar cardápio</button>';
+    $("retryMenu").onclick = start;
+    return;
+  }
+  const token = new URLSearchParams(location.hash.slice(1)).get("pedido");
+  if (token) track(token);
+  else if (stored("pending", null))
+    sendPending(stored("pending")).catch((e) => toast(e.message));
+}
+start();

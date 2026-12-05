@@ -1,0 +1,105 @@
+import { formatarMoeda, resolverLinkImagem } from "./legacy-utils.js";
+export const money = (c) => formatarMoeda(c / 100);
+export const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+export const picture = (p) =>
+  esc(
+    resolverLinkImagem(p.image) ||
+      (p.id === "8jkakoXsibFaUZ4Tezfh"
+        ? "/media/x-bacon.webp"
+        : "/media/product-placeholder.svg"),
+  );
+export const $ = (id) => document.getElementById(id);
+export const icon = (name) =>
+  `<svg class="icon" aria-hidden="true"><use href="/media/icons.svg#${name}"></use></svg>`;
+export function icons() {
+  document
+    .querySelectorAll("[data-icon]")
+    .forEach((node) => (node.outerHTML = icon(node.dataset.icon)));
+}
+export const methods = {
+  dinheiro: "Dinheiro",
+  pix: "Pix na entrega",
+  credito: "Cartão de crédito",
+  debito: "Cartão de débito",
+};
+export const stages = {
+  recebido: "Recebido",
+  preparando: "Em preparo",
+  saiu: "Saiu para entrega",
+  entregue: "Entregue",
+  cancelado: "Cancelado",
+};
+export async function api(path, method = "GET", body) {
+  let res;
+  try {
+    res = await fetch("/api" + path, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw Error("Sem conexão. Confira a internet e tente de novo.");
+  }
+  const data = await res
+    .json()
+    .catch(() => ({ error: "O servidor está indisponível. Tente de novo." }));
+  if (!res.ok) throw Object.assign(Error(data.error), { status: res.status });
+  return data;
+}
+let toastTimer;
+export function toast(msg) {
+  const el = $("toast");
+  (document.querySelector('dialog[open]') || document.body).append(el);
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3600);
+}
+export function stored(key, otherwise) {
+  try {
+    return JSON.parse(localStorage.getItem("95." + key)) ?? otherwise;
+  } catch {
+    return otherwise;
+  }
+}
+export function save(key, val) {
+  localStorage.setItem("95." + key, JSON.stringify(val));
+}
+export const code = (id) => "#" + String(id).padStart(4, "0");
+export const date = (value) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date(value));
+export function imageFallback() {
+  document.addEventListener(
+    "error",
+    (event) => {
+      const img = event.target;
+      if (
+        img instanceof HTMLImageElement &&
+        img.hasAttribute("data-store-logo")
+      )
+        img.hidden = true;
+      if (
+        img instanceof HTMLImageElement &&
+        img.hasAttribute("data-fallback")
+      ) {
+        img.removeAttribute("data-fallback");
+        img.src = "/media/product-placeholder.svg";
+      }
+    },
+    true,
+  );
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Cozinha · 95 Burguer</title>
+    <link rel="icon" href="/media/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/kitchen.css" />
+    <script type="module" src="/kitchen.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href="/"><b>95</b><span>BURGUER</span></a
+        ><span class="kitchen-label">Painel da loja</span
+        ><a href="/" class="back-store">Ver cardápio ↗</a
+        ><button class="iconbtn" id="logout" hidden aria-label="Sair">
+          <i data-icon="log-out"></i>
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="login" id="login" hidden>
+        <div class="bag-art"><i data-icon="chef-hat"></i></div>
+        <h1>Entrar na cozinha</h1>
+        <form id="loginForm">
+          <label
+            >Senha da loja<input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+          /></label>
+          <p class="error" id="loginError" role="alert"></p>
+          <button class="primary full">Entrar</button>
+        </form>
+      </section>
+      <div id="panel" hidden>
+        <div class="kitchen-head">
+          <h1 class="shop-head">Cozinha</h1>
+          <span class="status" id="shopStatus"></span>
+        </div>
+        <nav class="tabs" aria-label="Painel">
+          <button data-tab="orders">Pedidos</button
+          ><button data-tab="menu">Cardápio</button
+          ><button data-tab="settings">Loja e entrega</button>
+        </nav>
+        <div id="content"></div>
+      </div>
+      <p id="bootMessage">Carregando painel…</p>
+    </main>
+    <dialog id="editor" aria-label="Editar cardápio">
+      <div class="dialog-top">
+        <span>Cardápio</span
+        ><button class="iconbtn" id="closeEditor" aria-label="Fechar">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="editorBody"></div>
+    </dialog>
+    <div class="toast" id="toast" role="status"></div>
+  </body>
+</html>

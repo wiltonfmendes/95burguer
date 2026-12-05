@@ -1,0 +1,196 @@
+.kitchen-label {
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.back-store {
+  margin-left: auto;
+  font-weight: 650;
+  font-size: 14px;
+}
+.login {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  margin: 65px auto;
+  padding: 28px;
+  max-width: 390px;
+}
+.login .bag-art {
+  margin-left: 0;
+}
+.login h1 {
+  letter-spacing: -1.3px;
+}
+.kitchen-head,
+.section-head,
+.order-head,
+.row-actions,
+.tabs,
+.order-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kitchen-head {
+  justify-content: space-between;
+  margin: 34px 0 16px;
+}
+.tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.tabs button {
+  color: var(--sub);
+  padding: 12px 16px;
+  font-weight: 650;
+  border-bottom: 3px solid transparent;
+}
+.tabs .active {
+  color: var(--red);
+  border-color: var(--red);
+}
+.section-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.section-head h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+.kitchen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.order,
+.k-section {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+}
+.order-head {
+  justify-content: space-between;
+}
+.order-head h3 {
+  margin: 0;
+}
+.order .stamp {
+  font-size: 12px;
+  border-radius: 30px;
+  background: var(--tint);
+  color: var(--deep);
+  padding: 3px 9px;
+  font-weight: 700;
+}
+.order p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.order .lines {
+  padding: 11px 0;
+  margin: 8px 0;
+  border-block: 1px solid var(--line);
+}
+.lines small,
+.admin-row small {
+  display: block;
+}
+.order-actions {
+  justify-content: space-between;
+}
+.order-actions button {
+  font-size: 13px;
+}
+.k-section {
+  margin: 16px 0;
+}
+.admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.row-actions {
+  flex-wrap: wrap;
+}
+.order-nav {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.order-nav .primary,
+.order-nav .secondary {
+  padding: 7px 13px;
+  min-height: 36px;
+}
+.settings-form {
+  max-width: 650px;
+}
+.settings-form h3 {
+  margin: 18px 0 10px;
+}
+.settings-form .choice {
+  border: 0;
+  padding: 4px 0;
+}
+.admin-row .iconbtn {
+  border: 1px solid var(--line);
+}
+.order address {
+  font-style: normal;
+  font-size: 14px;
+}
+.phone-link {
+  color: var(--red);
+  text-decoration: underline;
+}
+.k-section > h3 {
+  margin: 0;
+}
+.quiet {
+  font-size: 13px;
+  color: var(--sub);
+}
+#content {
+  padding-bottom: 50px;
+}
+#bootMessage {
+  margin: 30px 0;
+}
+.login form input {
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  .kitchen-label {
+    display: none;
+  }
+  .tabs {
+    gap: 2px;
+  }
+  .tabs button {
+    padding: 10px;
+  }
+  .k-section,
+  .order {
+    padding: 14px;
+  }
+  .kitchen-head {
+    margin-top: 20px;
+  }
+  .kitchen-grid {
+    grid-template-columns: 1fr;
+  }
+  .row-actions {
+    gap: 4px;
+  }
+}

@@ -1,0 +1,132 @@
+import { z } from "zod";
+export const fail = (message, status = 400) =>
+  Object.assign(new Error(message), { status });
+const label = z.string().trim().min(1).max(90);
+const cents = z.number().int().min(0).max(999999);
+const uniqueBy = (items, key) =>
+  new Set(items.map((x) => x[key].trim().toLowerCase())).size === items.length;
+const asset = z
+  .string()
+  .max(1000)
+  .refine(
+    (s) => !s || /^https:\/\//i.test(s) || /^\/media\/[\w.-]+$/.test(s),
+    "Endereço de imagem inválido.",
+  );
+const method = z.enum(["pix", "dinheiro", "credito", "debito"]);
+export const catalogSchema = z
+  .object({
+    name: label,
+    open: z.boolean(),
+    hours: z.string().trim().max(120),
+    whatsapp: z.string().regex(/^(?:\d{10,15})?$/),
+    logo: asset,
+    estimate: z.string().trim().max(50),
+    minimum: cents,
+    methods: z.array(method).min(1).max(4),
+    zones: z
+      .array(z.object({ name: label, fee: cents }))
+      .max(200)
+      .refine((a) => uniqueBy(a, "name")),
+    categories: z
+      .array(z.object({ id: label, name: label }))
+      .max(100)
+      .refine((a) => uniqueBy(a, "id") && uniqueBy(a, "name")),
+    products: z
+      .array(
+        z.object({
+          id: label,
+          category: label,
+          name: label,
+          description: z.string().trim().max(500),
+          available: z.boolean(),
+          image: asset,
+          price: cents,
+          extras: z
+            .array(z.object({ name: label, price: cents }))
+            .max(30)
+            .refine((a) => uniqueBy(a, "name")),
+        }),
+      )
+      .max(500)
+      .refine((a) => uniqueBy(a, "id")),
+  })
+  .refine(
+    (c) =>
+      c.products.every((p) =>
+        c.categories.some((cat) => cat.id === p.category),
+      ),
+    "Categoria em uso.",
+  )
+  .refine(
+    (c) => !c.open || c.zones.length > 0,
+    "Cadastre um bairro de entrega para abrir a loja.",
+  );
+export const orderSchema = z.object({
+  key: z.uuid(),
+  expectedTotal: z.number().int().nonnegative(),
+  version: z.number().int().positive(),
+  customer: z.object({
+    name: z.string().trim().min(2).max(90),
+    phone: z.string().regex(/^\d{10,11}$/),
+    street: z.string().trim().min(2).max(130),
+    number: z.string().trim().min(1).max(15),
+    zone: label,
+    complement: z.string().trim().max(160),
+    note: z.string().trim().max(250),
+  }),
+  method,
+  lines: z
+    .array(
+      z.object({
+        id: label,
+        qty: z.number().int().min(1).max(30),
+        extras: z
+          .array(label)
+          .max(30)
+          .refine((a) => new Set(a).size === a.length),
+        note: z.string().trim().max(200),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+export function priceOrder(menu, input) {
+  if (!menu.open) throw fail("A loja fechou. Sua sacola está salva.", 409);
+  const zone = menu.zones.find((z) => z.name === input.customer.zone);
+  if (!zone || !menu.methods.includes(input.method))
+    throw fail("Revise o bairro e a forma de pagamento.", 409);
+  const lines = input.lines.map((line) => {
+    const product = menu.products.find((p) => p.id === line.id && p.available);
+    if (!product)
+      throw fail("Um item saiu do cardápio. Revise sua sacola.", 409);
+    const extras = line.extras.map((name) => {
+      const extra = product.extras.find((e) => e.name === name);
+      if (!extra) throw fail("Um adicional mudou. Revise sua sacola.", 409);
+      return extra;
+    });
+    const unit = product.price + extras.reduce((sum, e) => sum + e.price, 0);
+    return { ...line, name: product.name, extras, unit };
+  });
+  const subtotal = lines.reduce((sum, l) => sum + l.qty * l.unit, 0);
+  if (subtotal < menu.minimum)
+    throw fail("O subtotal está abaixo do pedido mínimo.", 409);
+  const total = subtotal + zone.fee;
+  if (total !== input.expectedTotal)
+    throw fail("O valor mudou. Confira o novo total antes de confirmar.", 409);
+  return {
+    customer: input.customer,
+    method: input.method,
+    lines,
+    subtotal,
+    fee: zone.fee,
+    total,
+    estimate: menu.estimate,
+  };
+}
+export const nextStates = {
+  recebido: ["preparando", "cancelado"],
+  preparando: ["saiu", "cancelado"],
+  saiu: ["entregue", "cancelado"],
+  entregue: [],
+  cancelado: [],
+};

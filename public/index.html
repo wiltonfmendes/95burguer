@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#221c18" />
+    <meta
+      name="description"
+      content="Peça seu hambúrguer no delivery do 95 Burguer e acompanhe o preparo."
+    />
+    <title>95 Burguer · Delivery</title>
+    <link rel="icon" href="/media/favicon.svg" />
+    <link
+      rel="preload"
+      href="/media/display.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/store.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label="95 Burguer, início"
+          ><b>95</b><span>BURGUER</span></a
+        >
+        <nav>
+          <a href="#cardapio" class="nav-current">Cardápio</a
+          ><button id="myOrders">
+            <i data-icon="receipt-text"></i>Meus pedidos
+          </button>
+        </nav>
+        <button class="bag-top" id="bagTop" aria-label="Abrir sacola">
+          <i data-icon="shopping-bag"></i><span>Sacola</span><b id="count">0</b>
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="hero">
+        <img
+          class="hero-image"
+          src="/media/chapa.webp"
+          fetchpriority="high"
+          alt=""
+        />
+        <div class="hero-copy">
+          <span class="hero-kicker"
+            ><i data-icon="flame"></i> HAMBURGUERIA</span
+          >
+          <h1>Da chapa<br /><em>pra sua casa.</em></h1>
+          <a href="#cardapio" class="hero-link"
+            >Escolher meu lanche <i data-icon="arrow-right"></i
+          ></a>
+        </div>
+        <span class="checker" aria-hidden="true"></span>
+      </section>
+      <div class="info-strip">
+        <span id="openState" class="status">Carregando loja…</span
+        ><button id="deliveryInfo">
+          <i data-icon="bike"></i> Informações de entrega
+          <i data-icon="chevron-right"></i>
+        </button>
+      </div>
+      <div class="shop-layout" id="cardapio">
+        <section class="catalog">
+          <div class="catalog-title">
+            <h2>Cardápio</h2>
+            <label class="search"
+              ><i data-icon="search"></i
+              ><input
+                id="search"
+                type="search"
+                placeholder="Buscar no cardápio"
+                aria-label="Buscar no cardápio"
+            /></label>
+          </div>
+          <div class="chips" id="categories"></div>
+          <div id="products" aria-live="polite">
+            <p>Carregando cardápio…</p>
+          </div>
+        </section>
+        <aside class="basket">
+          <div class="basket-title">
+            <i data-icon="shopping-bag"></i>
+            <h2>Sua sacola</h2>
+          </div>
+          <div id="sideBag"></div>
+        </aside>
+      </div>
+    </main>
+    <footer class="wrap foot">
+      <span>95 Burguer</span
+      ><a href="/admin">Painel da loja <i data-icon="chevron-right"></i></a>
+    </footer>
+    <button id="mobileBag" class="mobile-bag" hidden></button>
+    <dialog id="modal">
+      <div class="dialog-top">
+        <span id="dialogLabel"></span
+        ><button class="iconbtn" id="close" aria-label="Fechar">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <div class="toast" id="toast" role="status"></div>
+  </body>
+</html>
