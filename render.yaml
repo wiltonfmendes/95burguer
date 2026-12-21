@@ -1,6 +1,7 @@
 services:
   - type: web
     name: 95-burguer
+    plan: free
     runtime: node
     buildCommand: npm ci --omit=dev
     startCommand: npm start
