@@ -4,7 +4,7 @@ Aplicativo web de uma hamburgueria, em português, com cardápio, sacola, pedido
 
 ## Rodar no PC
 
-Use o Node.js 24 LTS e abra o terminal nesta pasta.
+No Windows com Node.js 24, dê dois cliques em **Iniciar delivery.cmd**. Mantenha a janela aberta e acesse o endereço que aparece nela. Depois de reiniciar o PC, use o mesmo arquivo para abrir o delivery com os dados salvos. Se preferir iniciar pelo terminal, rode nesta pasta:
 
 ```sh
 npm ci

@@ -1,9 +1,27 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { connect } from "./database.js";
 import { makeApp } from "./app.js";
 const production = process.env.NODE_ENV === "production";
+const host = production ? "0.0.0.0" : "127.0.0.1";
+const port = Number(process.env.PORT || 3095);
+// Reserve the port before opening the embedded database on a second launch.
+let handleRequest = (_req, res) => {
+  res.writeHead(503, { "Retry-After": "2", "Cache-Control": "no-store" });
+  res.end("Iniciando o delivery.");
+};
+const server = createServer((req, res) => handleRequest(req, res));
+try {
+  server.listen(port, host);
+  await once(server, "listening");
+} catch (err) {
+  if (err.code !== "EADDRINUSE") throw err;
+  console.error(`A porta ${port} já está em uso. Confira se o delivery já está aberto em http://${host}:${port}.`);
+  process.exit(1);
+}
 let password = process.env.ADMIN_PASSWORD;
 if (!password && !production) {
   await mkdir(".local", { recursive: true });
@@ -24,11 +42,8 @@ const db = await connect({
   directory: resolve(".local/database"),
   production,
 });
-const host = production ? "0.0.0.0" : "127.0.0.1";
-const port = Number(process.env.PORT || 3095);
-const server = makeApp(db, { password, production }).listen(port, host, () =>
-  console.log("95 Burguer em http://" + host + ":" + port),
-);
+handleRequest = makeApp(db, { password, production });
+console.log("95 Burguer em http://" + host + ":" + port);
 const stop = () =>
   server.close(async () => {
     await db.close();
