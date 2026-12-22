@@ -10,6 +10,7 @@ import {
 } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { stonePayments } from "./stone.js";
 import {
   catalogSchema,
   orderSchema,
@@ -20,10 +21,24 @@ import {
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const first = async (db, sql, params = []) =>
   (await db.query(sql, params)).rows[0];
-const receipt = (r) => ({
+const receipt = (r, mode) => ({
   id: r.id,
   token: r.token,
   state: r.state,
+  ...(r.details.method === "online" && {
+    payment: {
+      mode: r.details.onlineMode,
+      paid: Boolean(r.stone_paid_at),
+      expires: r.stone_expires,
+      url:
+        mode &&
+        mode === r.details.onlineMode &&
+        r.state === "aguardando_pagamento" &&
+        new Date(r.stone_expires).getTime() > Date.now()
+          ? r.stone_url
+          : null,
+    },
+  }),
   total: r.details.total,
   created: r.created_at,
   estimate: r.details.estimate,
@@ -37,8 +52,10 @@ const limiter = (minutes, limit) =>
     legacyHeaders: false,
     message: { error: "Muitas tentativas. Aguarde alguns minutos." },
   });
-export function makeApp(db, { password, production = false }) {
+export function makeApp(db, { password, production = false, stone }) {
   const app = express();
+  const payments = stonePayments(db, stone);
+  app.locals.payments = payments;
   app.disable("x-powered-by");
   if (production) app.set("trust proxy", 1);
   app.use(
@@ -77,6 +94,7 @@ export function makeApp(db, { password, production = false }) {
     res.json({
       version,
       ...data,
+      onlineMode: payments.mode,
       products: data.products.filter((p) => p.available),
     });
   });
@@ -96,12 +114,18 @@ export function makeApp(db, { password, production = false }) {
             "O cardápio mudou. Confira sua sacola e confirme novamente.",
             409,
           );
-        const details = priceOrder(data, input);
+        const details = priceOrder(data, input, payments.mode);
         order = await first(
           tx,
-          `INSERT INTO delivery95.orders(request_id,fingerprint,token,details)
-          VALUES($1,$2,$3,$4) ON CONFLICT(request_id) DO NOTHING RETURNING *`,
-          [input.key, fingerprint, randomUUID(), JSON.stringify(details)],
+          `INSERT INTO delivery95.orders(request_id,fingerprint,token,details,state)
+          VALUES($1,$2,$3,$4,$5) ON CONFLICT(request_id) DO NOTHING RETURNING *`,
+          [
+            input.key,
+            fingerprint,
+            randomUUID(),
+            JSON.stringify(details),
+            details.method === "online" ? "aguardando_pagamento" : "recebido",
+          ],
         );
         order ??= await find();
       }
@@ -109,17 +133,23 @@ export function makeApp(db, { password, production = false }) {
         throw fail("Essa tentativa já corresponde a outro pedido.", 409);
       return order;
     });
-    res.status(201).json(receipt(row));
+    res.status(201).json(receipt(await payments.prepare(row), payments.mode));
   });
   app.get("/api/orders/:token", async (req, res) => {
     const token = z.uuid().parse(req.params.token);
-    const row = await first(
+    let row = await first(
       db,
       "SELECT * FROM delivery95.orders WHERE token=$1",
       [token],
     );
     if (!row) throw fail("Pedido não encontrado.", 404);
-    res.json(receipt(row));
+    if (row.state === "aguardando_pagamento" && payments.mode) {
+      await payments.reconcile(token);
+      row = await first(db, "SELECT * FROM delivery95.orders WHERE token=$1", [
+        token,
+      ]);
+    }
+    res.json(receipt(row, payments.mode));
   });
   const cookie = "cozinha95";
   const cookieOptions = {
@@ -200,8 +230,9 @@ export function makeApp(db, { password, production = false }) {
       .max(2147483647)
       .parse(req.query.before || 2147483647);
     const orders = await db.query(
-      `SELECT id,state,created_at,updated_at,details FROM delivery95.orders
-      WHERE (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
+      `SELECT id,state,created_at,updated_at,details,stone_paid_at FROM delivery95.orders
+      WHERE state <> 'aguardando_pagamento'
+        AND (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
       [closed, before],
     );
     res.json(orders.rows);
@@ -239,22 +270,18 @@ export function makeApp(db, { password, production = false }) {
   );
   app.use((err, req, res, next) => {
     if (err instanceof z.ZodError)
-      return res
-        .status(400)
-        .json({
-          error: "Confira os campos informados.",
-          fields: err.issues.map((i) => i.path.join(".")),
-        });
+      return res.status(400).json({
+        error: "Confira os campos informados.",
+        fields: err.issues.map((i) => i.path.join(".")),
+      });
     const status = err.status || 500;
     if (status >= 500) console.error("Falha interna", err.name, err.code || "");
-    res
-      .status(status)
-      .json({
-        error:
-          status >= 500
-            ? "Não conseguimos concluir agora. Tente novamente."
-            : err.message,
-      });
+    res.status(status).json({
+      error:
+        status >= 500
+          ? "Não conseguimos concluir agora. Tente novamente."
+          : err.message,
+    });
   });
   return app;
 }

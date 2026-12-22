@@ -82,6 +82,17 @@ test("pedido, repetição do envio, operação da cozinha e persistência", asyn
     lines: [{ id: p.id, qty: 2, extras: ["Ovo"], note: "Sem cebola" }],
     expectedTotal: 5180,
   };
+  assert.equal(m.onlineMode, null);
+  assert.equal(
+    (
+      await call("/orders", "POST", {
+        ...order,
+        method: "online",
+        onlineMode: "live",
+      })
+    ).status,
+    409,
+  );
   assert.equal((await call("/admin/orders")).status, 401);
   assert.equal(
     (await call("/orders", "POST", { ...order, expectedTotal: 1 })).status,

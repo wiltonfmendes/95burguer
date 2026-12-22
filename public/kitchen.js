@@ -99,11 +99,19 @@ const next = {
 function orderCard(o) {
   const d = o.details,
     c = d.customer;
+  const online = d.method === "online";
+  const test = online && d.onlineMode === "test";
+  const late =
+    online &&
+    Date.parse(o.stone_paid_at) - Date.parse(o.created_at) > 30 * 60000;
   return `<article class="order"><div class="order-head"><h3>Pedido ${code(o.id)}</h3><span class="stamp">${stages[o.state]}</span></div><small>${date(o.created_at)}</small>
  <p><strong>${esc(c.name)}</strong> · <a class="phone-link" href="tel:${esc(c.phone)}">${esc(c.phone)}</a></p><address>${esc(c.street)}, ${esc(c.number)} · ${esc(c.zone)}${c.complement ? " · " + esc(c.complement) : ""}</address>${c.note ? `<p><b>Entrega</b> · ${esc(c.note)}</p>` : ""}
  <div class="lines">${d.lines.map((l) => `<div><b>${l.qty} × ${esc(l.name)}</b>${l.extras.length ? `<small>+ ${esc(l.extras.map((e) => e.name).join(", "))}</small>` : ""}${l.note ? `<small>Obs. ${esc(l.note)}</small>` : ""}</div>`).join("")}</div>
- <div class="sum"><span>${methods[d.method]}</span><b>${money(d.total)}</b></div><small>Subtotal ${money(d.subtotal)} · Entrega ${money(d.fee)}</small>
- ${next[o.state] ? `<div class="order-actions"><button class="secondary" data-id="${o.id}" data-from="${o.state}" data-to="cancelado">Cancelar</button><button class="primary" data-id="${o.id}" data-from="${o.state}" data-to="${next[o.state][0]}">${next[o.state][1]}</button></div>` : ""}</article>`;
+ <div class="sum">${test ? '<strong class="error">TESTE · Não entregar</strong>' : online ? '<span class="paid-online">Pago online · Não cobrar</span>' : `<span>${methods[d.method]}</span>`}<b>${money(d.total)}</b></div><small>Subtotal ${money(d.subtotal)} · Entrega ${money(d.fee)}</small>
+ ${online && o.stone_paid_at ? `<small>Pagamento confirmado em ${date(o.stone_paid_at)}</small>` : ""}
+ ${late && o.state === "recebido" ? '<p class="error">Confirmação atrasada. Fale com o cliente antes de preparar.</p>' : ""}
+ ${online && !test && o.state === "cancelado" ? '<p class="error">Confira o estorno no painel da Stone/Pagar.me.</p>' : ""}
+ ${next[o.state] ? `<div class="order-actions"><button class="secondary" data-id="${o.id}" data-from="${o.state}" data-to="cancelado" data-paid="${online && !test}">Cancelar</button><button class="primary" data-id="${o.id}" data-from="${o.state}" data-to="${next[o.state][0]}">${next[o.state][1]}</button></div>` : ""}</article>`;
 }
 async function showOrders() {
   const id = ++generation;
@@ -153,7 +161,11 @@ $("content").addEventListener("click", async (e) => {
   if (!b) return;
   if (
     b.dataset.to === "cancelado" &&
-    !confirm("Cancelar este pedido? O cliente verá o cancelamento.")
+    !confirm(
+      b.dataset.paid === "true"
+        ? "Este pedido já foi pago. O cancelamento aqui não devolve o dinheiro. Faça o estorno na Stone/Pagar.me. Confirmar cancelamento?"
+        : "Cancelar este pedido? O cliente verá o cancelamento.",
+    )
   )
     return;
   b.disabled = true;

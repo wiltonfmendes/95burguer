@@ -217,6 +217,12 @@ function contact() {
 }
 $("deliveryInfo").onclick = deliveryInfo;
 function checkout() {
+  const deliveryOptions = menu.methods
+    .map((m) => `<option value="${m}">${methods[m]}</option>`)
+    .join("");
+  const options = menu.onlineMode
+    ? `<optgroup label="Na entrega">${deliveryOptions}</optgroup><optgroup label="Pagar agora"><option value="online">Pix ou crédito online${menu.onlineMode === "test" ? " · Teste" : ""}</option></optgroup>`
+    : deliveryOptions;
   const input = (name, label, extra = "") =>
     `<label>${label}<input name="${name}" value="${esc(checkoutDraft[name])}" ${extra}></label>`;
   dialog(
@@ -226,15 +232,25 @@ function checkout() {
  <label>Bairro<select name="zone" required><option value="">Escolha seu bairro</option>${menu.zones.map((z) => `<option value="${esc(z.name)}">${esc(z.name)} · ${money(z.fee)}</option>`).join("")}</select></label>
  <div class="split">${input("street", "Rua ou avenida", 'required minlength="2" maxlength="130" autocomplete="address-line1"')}${input("number", "Número", 'required maxlength="15"')}</div>
  ${input("complement", "Complemento ou referência", 'maxlength="160" autocomplete="address-line2"')}${input("note", "Observação para a entrega", 'maxlength="250" placeholder="Ex. preciso de troco para R$ 50"')}
- <label>Pagamento na entrega<select name="method" required>${menu.methods.map((m) => `<option value="${m}">${methods[m]}</option>`).join("")}</select></label></div><div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full">Confirmar pedido ${icon("arrow-right")}</button></form>`,
+ <label>${menu.onlineMode ? "Forma de pagamento" : "Pagamento na entrega"}<select name="method" required>${options}</select></label></div>
+ <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br>Escolha Pix ou cartão de crédito na próxima tela. O preparo começa após a confirmação do pagamento.</div>
+ <div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full"><span id="submitText">Confirmar pedido</span> ${icon("arrow-right")}</button></form>`,
     "checkout",
   );
   const form = $("checkout");
   form.elements.zone.value = checkoutDraft.zone || "";
-  if (menu.methods.includes(checkoutDraft.method))
+  if (
+    menu.methods.includes(checkoutDraft.method) ||
+    (menu.onlineMode && checkoutDraft.method === "online")
+  )
     form.elements.method.value = checkoutDraft.method;
   const update = () => {
     checkoutDraft = Object.fromEntries(new FormData(form));
+    const online = checkoutDraft.method === "online";
+    $("onlineInfo").hidden = !online;
+    $("submitText").textContent = online
+      ? "Ir para pagamento"
+      : "Confirmar pedido";
     const z = menu.zones.find((z) => z.name === checkoutDraft.zone);
     $("totals").innerHTML =
       `<div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><div class="sum"><span>Entrega</span><b>${z ? money(z.fee) : "Escolha o bairro"}</b></div><div class="sum total"><span>Total</span><b>${z ? money(subtotal() + z.fee) : "—"}</b></div>`;
@@ -257,6 +273,7 @@ function checkout() {
       version: menu.version,
       customer,
       method,
+      ...(method === "online" && { onlineMode: menu.onlineMode }),
       expectedTotal: subtotal() + z.fee,
       lines: cart.map(({ id, qty, extras, note }) => ({
         id,
@@ -311,6 +328,7 @@ async function sendPending(payload) {
   checkoutDraft = {};
   changed();
   track(order.token, order);
+  if (order.payment?.url) location.assign(order.payment.url);
 }
 function guardCheckout() {
   const pending = stored("pending", null);
@@ -319,11 +337,43 @@ function guardCheckout() {
 }
 function drawTracking(o) {
   const sequence = ["recebido", "preparando", "saiu", "entregue"];
+  const payment = o.payment;
+  const test = payment?.mode === "test";
+  if (o.state === "aguardando_pagamento") {
+    const deadline = date(payment.expires);
+    dialog(
+      "Acompanhar pedido",
+      `<div class="track-head">${icon("clock-3")}<h2>Pedido ${code(o.id)}</h2></div>
+      <p>${date(o.created)} · ${money(o.total)}</p>
+      <div class="payment-info"><strong>${test ? "Teste · " : ""}Aguardando confirmação</strong><br>O pedido só chega à cozinha após o pagamento. Se já pagou, aguarde a atualização automática.</div>
+      ${
+        payment.url
+          ? `<button class="primary full" id="resumePay">Continuar pagamento · ${money(o.total)}</button><p class="hint">Link disponível até ${deadline}. Você pode voltar por Meus pedidos.</p>`
+          : "<p>Link indisponível ou expirado. Se o valor foi debitado, fale com a loja antes de refazer o pedido.</p>"
+      }
+      <div class="summary-box">${o.lines.map((l) => `<div>${l.qty} × ${esc(l.name)}</div>`).join("")}</div>
+      ${contact()}<p class="hint" id="trackNote" role="status"></p>`,
+      "tracking",
+    );
+    if ($("resumePay"))
+      $("resumePay").onclick = () => location.assign(payment.url);
+    return;
+  }
   dialog(
     "Acompanhar pedido",
     `<div class="track-head">${icon(o.state === "cancelado" ? "x" : "receipt-text")}<h2>Pedido ${code(o.id)}</h2></div><p>${date(o.created)} · ${money(o.total)}</p>${o.state === "cancelado" ? '<p class="error">A loja cancelou este pedido.</p>' : `<ol class="timeline">${sequence.map((s, i) => `<li class="${i <= sequence.indexOf(o.state) ? "done" : ""}"><span>${icon(i <= sequence.indexOf(o.state) ? "check" : "clock-3")}</span>${stages[s]}</li>`).join("")}</ol>`}${o.estimate ? `<p>Previsão informada: ${esc(o.estimate)}</p>` : ""}<div class="summary-box">${o.lines.map((l) => `<div>${l.qty} × ${esc(l.name)}</div>`).join("")}</div><button class="secondary full" id="copyLink">Copiar link do pedido</button>${contact()}<p class="hint" id="trackNote" role="status"></p>`,
     "tracking",
   );
+  if (payment?.paid) {
+    const info = document.createElement("p");
+    info.className = "payment-info";
+    info.textContent = test
+      ? "Teste · Pagamento simulado"
+      : o.state === "cancelado"
+        ? "Pedido pago online. Consulte a loja sobre o estorno."
+        : "Pagamento online confirmado · Não pague na entrega.";
+    document.querySelector(".track-head").after(info);
+  }
   $("copyLink").onclick = async () => {
     const url = location.origin + "/#pedido=" + o.token;
     try {
@@ -342,9 +392,10 @@ async function track(token, initial) {
     try {
       const o = data || (await api("/orders/" + encodeURIComponent(token)));
       if (screen !== "tracking" || activeToken !== token) return;
-      if (lastState !== o.state) {
+      const status = o.state + Boolean(o.payment?.url);
+      if (lastState !== status) {
         drawTracking(o);
-        lastState = o.state;
+        lastState = status;
         const h = stored("history", []);
         if (h.some((x) => x.token === token))
           save(
@@ -352,7 +403,12 @@ async function track(token, initial) {
             h.map((x) => (x.token === token ? o : x)),
           );
       } else if ($("trackNote")) $("trackNote").textContent = "";
-      if (["entregue", "cancelado"].includes(o.state)) return;
+      if (
+        ["entregue", "cancelado"].includes(o.state) ||
+        (o.state === "aguardando_pagamento" &&
+          Date.now() - Date.parse(o.payment.expires) > 15 * 60000)
+      )
+        return;
     } catch (err) {
       if (screen !== "tracking" || activeToken !== token) return;
       if (!$("trackNote")) $("dialogBody").innerHTML = '<p id="trackNote"></p>';
@@ -441,3 +497,7 @@ async function start() {
     sendPending(stored("pending")).catch((e) => toast(e.message));
 }
 start();
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && screen === "tracking" && activeToken)
+    track(activeToken);
+});

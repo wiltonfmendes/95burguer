@@ -18,11 +18,26 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
 ## Fazer e atender um pedido
 
 1. Escolha um produto. Marque os adicionais, escreva uma observação e ajuste a quantidade. A sacola fica salva neste navegador.
-2. Confira o bairro e a taxa, preencha o endereço e escolha como pagar na entrega. A confirmação grava o pedido no banco e abre o acompanhamento. O cliente também pode voltar por **Meus pedidos** ou guardar o link de acompanhamento.
+2. Confira o bairro e a taxa, preencha o endereço e escolha como pagar. O cliente pode voltar por **Meus pedidos** para continuar o pagamento online ou acompanhar a entrega.
 3. No painel, abra **Pedidos** e avance de recebido para em preparo, saiu para entrega e entregue. O cliente vê as mudanças com a página de acompanhamento aberta. Pedidos cancelados e entregues ficam no histórico.
 4. Em **Cardápio**, cadastre, edite, ordene categorias e controle produtos, adicionais, preços e disponibilidade. Em **Loja e entrega**, configure horários informativos, abertura manual, bairros, taxas, valor mínimo, previsão e formas de pagamento na entrega.
    Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
+
+## Pagamento online com Stone e Pagar.me
+
+A conta precisa ter acesso ao [Checkout Pagar.me v5](https://docs.pagar.me/reference/checkout-response) com Pix e cartão de crédito. Confira a habilitação com a Stone. O código da maquininha e a chave Pix da loja não servem para autenticar a API.
+
+1. No [painel do provedor](https://devcenter.stone.com.br/stone-v5-chaves-de-acesso), selecione o modo de teste e copie a chave secreta iniciada por `sk_test_`.
+2. No serviço web do Render, abra **Environment**, adicione `STONE_SECRET_KEY` com esse valor, salve e publique. Para testar localmente, coloque a variável em `.env`. Nunca publique a chave no GitHub ou no navegador.
+3. Reabra o cardápio e escolha **Pix ou crédito online · Teste**. Simule um Pix e um cartão no ambiente de teste. Confira se o total inclui a entrega e se a cozinha só recebe pedidos confirmados, com a indicação de teste. Verifique também uma recusa. Consulte o [guia de teste do checkout](https://docs.pagar.me/docs/checkout_pagarme_skill_order).
+4. Antes de vender, confira a conta recebedora, as taxas e os meios habilitados. Finalize os testes pendentes. A chave de produção ativa cobranças reais. Sem a variável, ficam disponíveis apenas as opções de pagamento na entrega.
+
+O servidor cria um [link de uso único](https://docs.pagar.me/reference/criar-link) com validade de 15 minutos, crédito à vista ou Pix válido por 10 minutos após a geração do QR Code. Os dados do cartão ficam com o provedor. O retorno usa a URL fornecida pelo Render. Pagamento na entrega segue direto para a cozinha.
+
+O servidor [consulta o link](https://docs.pagar.me/reference/obter-link) com a chave secreta e confere a identificação, o total em centavos e a sessão paga. O retorno do navegador não aprova pedidos. Não é necessário cadastrar webhook para esse fluxo. A verificação ocorre a cada poucos segundos enquanto o servidor está ativo. Após 15 minutos do vencimento do link, a consulta passa a cada 15 minutos até 24 horas depois do vencimento. Se o servidor estiver suspenso, a verificação volta quando o serviço acordar. Mantenha a fila da cozinha aberta durante o atendimento e use um servidor sempre ativo para operação comercial.
+
+**Cancelamento e estorno** — cancelar na cozinha altera o pedido local. Faça e confira o estorno no painel do provedor. Em caso de débito sem confirmação, confira o pedido pelo número e valor antes de cobrar novamente. Resolva pagamentos pendentes antes de trocar a conta ou retirar a chave.
 
 ## Dados iniciais da loja
 

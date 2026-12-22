@@ -83,7 +83,8 @@ export const orderSchema = z.object({
     complement: z.string().trim().max(160),
     note: z.string().trim().max(250),
   }),
-  method,
+  method: z.union([method, z.literal("online")]),
+  onlineMode: z.enum(["live", "test"]).optional(),
   lines: z
     .array(
       z.object({
@@ -99,10 +100,13 @@ export const orderSchema = z.object({
     .min(1)
     .max(50),
 });
-export function priceOrder(menu, input) {
+export function priceOrder(menu, input, onlineMode = null) {
   if (!menu.open) throw fail("A loja fechou. Sua sacola está salva.", 409);
   const zone = menu.zones.find((z) => z.name === input.customer.zone);
-  if (!zone || !menu.methods.includes(input.method))
+  const online = input.method === "online";
+  if (online && input.onlineMode !== onlineMode)
+    throw fail("O pagamento online mudou. Confira as opções disponíveis.", 409);
+  if (!zone || (online ? !onlineMode : !menu.methods.includes(input.method)))
     throw fail("Revise o bairro e a forma de pagamento.", 409);
   const lines = input.lines.map((line) => {
     const product = menu.products.find((p) => p.id === line.id && p.available);
@@ -120,11 +124,14 @@ export function priceOrder(menu, input) {
   if (subtotal < menu.minimum)
     throw fail("O subtotal está abaixo do pedido mínimo.", 409);
   const total = subtotal + zone.fee;
+  if (online && (total < 1 || total > 2147483647))
+    throw fail("Esse valor não permite pagamento online.");
   if (total !== input.expectedTotal)
     throw fail("O valor mudou. Confira o novo total antes de confirmar.", 409);
   return {
     customer: input.customer,
     method: input.method,
+    ...(online && { onlineMode }),
     lines,
     subtotal,
     fee: zone.fee,

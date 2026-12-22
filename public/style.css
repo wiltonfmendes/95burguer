@@ -746,6 +746,19 @@ input[type="checkbox"] {
 .timeline .done span {
   background: #e6f0e6;
 }
+.payment-info {
+  margin: 14px 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #165737;
+  background: #e8f6ed;
+  border-radius: 12px;
+}
+.paid-online {
+  color: var(--green);
+  font-weight: 700;
+}
 .summary-box,
 .empty-note {
   background: #f3f0e9;

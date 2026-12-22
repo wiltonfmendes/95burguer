@@ -19,7 +19,9 @@ try {
   await once(server, "listening");
 } catch (err) {
   if (err.code !== "EADDRINUSE") throw err;
-  console.error(`A porta ${port} já está em uso. Confira se o delivery já está aberto em http://${host}:${port}.`);
+  console.error(
+    `A porta ${port} já está em uso. Confira se o delivery já está aberto em http://${host}:${port}.`,
+  );
   process.exit(1);
 }
 let password = process.env.ADMIN_PASSWORD;
@@ -42,7 +44,38 @@ const db = await connect({
   directory: resolve(".local/database"),
   production,
 });
-handleRequest = makeApp(db, { password, production });
+handleRequest = makeApp(db, {
+  password,
+  production,
+  stone: {
+    secret: process.env.STONE_SECRET_KEY,
+    publicUrl:
+      process.env.RENDER_EXTERNAL_URL ||
+      (production ? undefined : "http://" + host + ":" + port),
+  },
+});
+const payments = handleRequest.locals.payments;
+let checking = false;
+async function checkPayments() {
+  if (checking) return;
+  checking = true;
+  try {
+    await payments.reconcile();
+  } catch {
+    console.warn(
+      "Stone: nova tentativa de verificar pagamentos no próximo ciclo.",
+    );
+  } finally {
+    checking = false;
+  }
+}
+if (payments.mode) {
+  console.log("Checkout Stone/Pagar.me", payments.mode);
+  void checkPayments();
+  setInterval(checkPayments, 8000).unref();
+} else if (process.env.STONE_SECRET_KEY) {
+  console.warn("Pagamento online desativado. Confira STONE_SECRET_KEY.");
+}
 console.log("95 Burguer em http://" + host + ":" + port);
 const stop = () =>
   server.close(async () => {

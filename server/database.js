@@ -55,6 +55,16 @@ export async function connect({ url, directory, production }) {
       token uuid UNIQUE NOT NULL, state text NOT NULL DEFAULT 'recebido',
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
       details jsonb NOT NULL)`);
+    await tx.query(`ALTER TABLE delivery95.orders
+      ADD COLUMN IF NOT EXISTS stone_link_id text,
+      ADD COLUMN IF NOT EXISTS stone_url text,
+      ADD COLUMN IF NOT EXISTS stone_expires timestamptz,
+      ADD COLUMN IF NOT EXISTS stone_next_check timestamptz,
+      ADD COLUMN IF NOT EXISTS stone_paid_at timestamptz`);
+    await tx.query(`CREATE UNIQUE INDEX IF NOT EXISTS stone_link
+      ON delivery95.orders(stone_link_id) WHERE stone_link_id IS NOT NULL`);
+    await tx.query(`CREATE INDEX IF NOT EXISTS stone_due
+      ON delivery95.orders(stone_next_check) WHERE state='aguardando_pagamento'`);
     await tx.query(
       "CREATE INDEX IF NOT EXISTS orders_queue ON delivery95.orders ((state IN ('entregue','cancelado')),id DESC)",
     );

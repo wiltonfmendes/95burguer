@@ -65,6 +65,7 @@ export const methods = {
   debito: "Cartão de débito",
 };
 export const stages = {
+  aguardando_pagamento: "Aguardando pagamento",
   recebido: "Recebido",
   preparando: "Em preparo",
   saiu: "Saiu para entrega",
