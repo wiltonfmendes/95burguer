@@ -43,7 +43,10 @@ export async function connect({ url, directory, production }) {
   }
   await db.transaction(async (tx) => {
     // Keep internal tables outside Supabase's public Data API schema.
-    await tx.query("CREATE SCHEMA IF NOT EXISTS delivery95");
+    const schema = await tx.query("SELECT to_regnamespace('delivery95') AS existing");
+    if (schema.rows[0].existing === null) {
+      await tx.query("CREATE SCHEMA IF NOT EXISTS delivery95");
+    }
     await tx.query(
       "CREATE TABLE IF NOT EXISTS delivery95.catalog (id integer PRIMARY KEY, version integer NOT NULL DEFAULT 1, data jsonb NOT NULL)",
     );
