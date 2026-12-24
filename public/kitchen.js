@@ -13,6 +13,7 @@ import {
   stages,
   toast,
 } from "./shared.js";
+import { bindOrderTools, closeTicket } from "./kitchen-tools.js";
 icons();
 fitMobileDialog($("editor"));
 let catalog,
@@ -24,6 +25,8 @@ let catalog,
 const menu = () => catalog.data;
 function login(msg = "") {
   clearTimeout(poll);
+  closeTicket();
+  $("content").replaceChildren();
   generation++;
   $("panel").hidden = true;
   $("logout").hidden = true;
@@ -111,6 +114,11 @@ function orderCard(o) {
  ${o.mp_order_id ? `<small>Referência MP · ${esc(o.mp_order_id)}</small>` : ""}
  ${late && o.state === "recebido" ? '<p class="error">Confirmação atrasada. Fale com o cliente antes de preparar.</p>' : ""}
  ${online && !test && o.state === "cancelado" ? '<p class="error">Confira o estorno no painel do provedor de pagamento.</p>' : ""}
+ <div class="order-tools" data-tools="${o.id}">
+   <button data-copy title="Copiar link de acompanhamento"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></svg>Copiar link</button>
+   <button data-whatsapp title="Abrir o WhatsApp com o link do pedido">${icon("message-circle")}WhatsApp</button>
+   <button data-ticket title="Imprimir comanda da cozinha">${icon("receipt-text")}Comanda</button>
+ </div>
  ${next[o.state] ? `<div class="order-actions"><button class="secondary" data-id="${o.id}" data-from="${o.state}" data-to="cancelado" data-paid="${online && !test}">Cancelar</button><button class="primary" data-id="${o.id}" data-from="${o.state}" data-to="${next[o.state][0]}">${next[o.state][1]}</button></div>` : ""}</article>`;
 }
 async function showOrders() {
@@ -128,6 +136,7 @@ async function showOrders() {
       `<div class="order-nav"><button id="activeOrders" class="${!historyView ? "primary" : "secondary"}">Em andamento</button><button id="closedOrders" class="${historyView ? "primary" : "secondary"}">Histórico</button><button class="iconbtn" id="reloadOrders" aria-label="Atualizar pedidos">${icon("refresh-cw")}</button></div>
   ${rows.length ? `<div class="kitchen-grid">${rows.map(orderCard).join("")}</div>` : `<div class="empty-note">${historyView ? "Nenhum pedido finalizado nesta página." : "Nenhum pedido em andamento."}</div>`}
   <div class="order-nav">${before ? '<button class="secondary" id="previous">Voltar</button>' : ""}${rows.length === 50 ? '<button class="secondary" id="older">Mais antigos</button>' : ""}</div>`;
+    bindOrderTools(rows, menu().name);
     $("activeOrders").onclick = () => {
       historyView = false;
       cursors = [null];
@@ -152,6 +161,7 @@ async function showOrders() {
   } catch (e) {
     if (id !== generation) return;
     if (e.status === 401) return problem(e);
+    closeTicket();
     $("content").innerHTML = '<p class="error">' + esc(e.message) + "</p>";
   }
   if (id === generation) poll = setTimeout(showOrders, 8000);

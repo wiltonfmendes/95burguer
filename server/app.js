@@ -11,6 +11,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import QRCode from "qrcode";
+import { ticketPdf } from "./ticket.js";
 import { stonePayments } from "./stone.js";
 import { mercadoPagoPayments } from "./mercadopago.js";
 import {
@@ -290,6 +291,11 @@ export function makeApp(
       );
     res.json(row);
   });
+  const kitchenOrders = `SELECT id,token,state,created_at,updated_at,details,
+      COALESCE(mp_paid_at,stone_paid_at) AS paid_at,mp_method,mp_order_id
+      FROM delivery95.orders
+      WHERE state NOT IN ('aguardando_pagamento','pagamento_falhou')
+        AND (details->>'method' <> 'online' OR COALESCE(mp_paid_at,stone_paid_at) IS NOT NULL)`;
   app.get("/api/admin/orders", async (req, res) => {
     const closed = req.query.history === "1";
     const before = z.coerce
@@ -299,13 +305,30 @@ export function makeApp(
       .max(2147483647)
       .parse(req.query.before || 2147483647);
     const orders = await db.query(
-      `SELECT id,state,created_at,updated_at,details,COALESCE(mp_paid_at,stone_paid_at) AS paid_at,mp_method,mp_order_id FROM delivery95.orders
-      WHERE state NOT IN ('aguardando_pagamento','pagamento_falhou')
-        AND (details->>'method' <> 'online' OR COALESCE(mp_paid_at,stone_paid_at) IS NOT NULL)
+      `${kitchenOrders}
         AND (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
       [closed, before],
     );
     res.json(orders.rows);
+  });
+  app.get("/api/admin/orders/:id/comanda.pdf", async (req, res) => {
+    const id = z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(2147483647)
+      .parse(req.params.id);
+    const width = z.enum(["58", "80"]).default("80").parse(req.query.width);
+    const order = await first(db, kitchenOrders + " AND id=$1", [id]);
+    if (!order) throw fail("Pedido indisponível para impressão.", 404);
+    const shop = await first(
+      db,
+      "SELECT data->>'name' AS name FROM delivery95.catalog WHERE id=1",
+    );
+    const pdf = await ticketPdf(order, shop.name, Number(width));
+    res
+      .attachment(`comanda-${String(id).padStart(4, "0")}-${width}mm.pdf`)
+      .send(pdf);
   });
   app.patch("/api/admin/orders/:id", async (req, res) => {
     const id = z.coerce.number().int().positive().parse(req.params.id);

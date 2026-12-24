@@ -24,6 +24,12 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
    Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
+### Reenviar o acompanhamento e imprimir a comanda
+
+No painel **Pedidos**, em andamento ou no histórico, confira o nome e o número do pedido. **Copiar link** copia o acompanhamento individual. **WhatsApp** abre uma mensagem para o telefone informado na compra. Confira o destinatário antes de enviar. Quem recebe o link consegue ver o acompanhamento sem senha.
+
+Em **Comanda**, escolha a bobina de **58 mm** ou **80 mm**. A preferência fica salva neste navegador. Use **Imprimir** com a mesma largura no driver da impressora, escala de 100%, sem margens, cabeçalhos ou rodapés. **Baixar PDF** gera um arquivo com o comprimento ajustado ao pedido. A impressão não altera a etapa, e a comanda não tem valor fiscal.
+
 ## Mercado Pago · Pix, crédito à vista e débito
 
 A loja aceita somente **Pix online** e **Cartão online** pelo Mercado Pago. Sem um provedor de pagamento ativo, o cliente pode consultar o cardápio e montar a sacola, mas não consegue finalizar o pedido. Para [Pix online](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-integration/websites/pix), o servidor cria uma cobrança de 30 minutos e apresenta o Copia e Cola e o QR Code no próprio site. O QR Code é gerado localmente a partir do texto do Mercado Pago. O cliente pode voltar pelo menu **Meus pedidos**. Para cartões, a loja abre o [Checkout Pro](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order). O débito depende dos cartões habilitados no checkout. O site não recebe os dados do cartão.

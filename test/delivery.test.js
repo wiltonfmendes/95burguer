@@ -8,6 +8,56 @@ import { connect } from "../server/database.js";
 import { makeApp } from "../server/app.js";
 import { catalogSchema, priceOrder } from "../server/rules.js";
 import { initialMenu } from "../server/menu.js";
+import { ticketLines } from "../public/ticket.js";
+
+test("comanda destaca adicionais, observações e alertas sem dados de contato", () => {
+  const order = {
+    id: 19,
+    token: randomUUID(),
+    state: "recebido",
+    created_at: "2026-12-01T01:20:00Z",
+    mp_method: "Pix",
+    details: {
+      method: "online",
+      onlineMode: "live",
+      subtotal: 4800,
+      fee: 500,
+      total: 5300,
+      customer: {
+        name: "João",
+        phone: "11999999999",
+        street: "Rua Teste",
+        note: "Interfone",
+      },
+      lines: [
+        {
+          qty: 2,
+          name: "X-salada",
+          extras: [{ name: "Ovo" }],
+          note: "Sem cebola",
+        },
+        { qty: 1, name: "Suco", extras: [], note: "Sem gelo" },
+      ],
+    },
+  };
+  const lines = () =>
+    ticketLines(order, "95 Burguer")
+      .map((row) => row.text)
+      .join("\n");
+  const ticket = lines();
+  assert.match(ticket, /Pedido #0019/);
+  assert.match(
+    ticket,
+    /2 x X-salada\n\+ Ovo\nOBS: Sem cebola\n\n1 x Suco\nOBS: Sem gelo/,
+  );
+  assert.match(ticket, /TOTAL R\$ 53,00/);
+  assert.match(ticket, /PAGO ONLINE · Pix\nNÃO COBRAR/);
+  assert.doesNotMatch(ticket, /11999999999|Rua Teste/);
+  assert(!ticket.includes(order.token));
+  order.state = "cancelado";
+  assert.match(lines(), /CANCELADO - NÃO PREPARAR/);
+  assert.doesNotMatch(lines(), /PAGO ONLINE/);
+});
 
 test("promoção mantém preço normal e cobra o preço da oferta com adicionais", () => {
   const menu = initialMenu(true);
@@ -214,6 +264,29 @@ test("pedido, repetição do envio, operação da cozinha e persistência", asyn
   const rows = await queue();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].details.customer.name, order.customer.name);
+  assert.equal(rows[0].token, receipt.token);
+  const path = "/admin/orders/" + receipt.id + "/comanda.pdf";
+  assert.equal((await call(path)).status, 401);
+  assert.equal((await call(path + "?width=57", "GET", null, true)).status, 400);
+  assert.equal(
+    (await call("/admin/orders/2147483647/comanda.pdf", "GET", null, true))
+      .status,
+    404,
+  );
+  for (const width of [58, 80]) {
+    const r = await fetch(base + path + "?width=" + width, {
+      headers: { cookie },
+    });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /application\/pdf/);
+    assert.match(r.headers.get("cache-control"), /no-store/);
+    const pdf = Buffer.from(await r.arrayBuffer()).toString("latin1");
+    assert.ok(pdf.startsWith("%PDF-"));
+    const dimensions = pdf.match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
+    assert.ok(Math.abs((Number(dimensions[1]) * 25.4) / 72 - width) < 0.01);
+    assert.ok(Number(dimensions[2]) > 100);
+  }
+  assert.equal((await queue())[0].state, "recebido");
   const update = (from, to) =>
     call("/admin/orders/" + receipt.id, "PATCH", { from, to }, true);
   assert.equal((await update("recebido", "entregue")).status, 400);

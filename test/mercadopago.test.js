@@ -107,6 +107,10 @@ test("Mercado Pago · Checkout Pro e fila da cozinha", async (t) => {
   assert.equal(a.status, 201);
   assert.deepEqual(a, b);
   assert.equal(a.data.state, "aguardando_pagamento");
+  assert.equal(
+    (await call("/admin/orders/" + a.data.id + "/comanda.pdf")).status,
+    404,
+  );
   assert.equal(a.data.payment.url, response.checkout_url);
   assert.equal(requests.length, 1);
   const post = requests[0],

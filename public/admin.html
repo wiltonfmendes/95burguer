@@ -63,6 +63,35 @@
       </div>
       <div id="editorBody"></div>
     </dialog>
+    <dialog id="ticketDialog" aria-labelledby="ticketTitle">
+      <div class="dialog-top">
+        <span id="ticketTitle">Comanda da cozinha</span>
+        <button class="iconbtn" id="closeTicket" aria-label="Fechar comanda">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div class="ticket-options">
+        <span>Bobina térmica</span>
+        <div role="group" aria-label="Largura da bobina">
+          <button data-width="58">58 mm</button
+          ><button data-width="80">80 mm</button>
+        </div>
+      </div>
+      <div id="ticketPreview" tabindex="0"></div>
+      <div class="ticket-footer">
+        <p>
+          Na impressora, selecione a mesma bobina, escala de 100% e desative
+          cabeçalhos e rodapés.
+        </p>
+        <div>
+          <a class="secondary" id="downloadTicket" download>Baixar PDF</a>
+          <button class="primary" id="printTicket">
+            <i data-icon="receipt-text"></i> Imprimir
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <div id="printArea"></div>
     <div class="toast" id="toast" role="status"></div>
   </body>
 </html>
