@@ -10,6 +10,75 @@ const unavailable = () =>
     422,
   );
 
+// Provider errors may echo the buyer's email, token or a return URL.
+// Only record machine codes and known schema terms, never the raw message.
+const schemaTerms = new Set([
+  "payer",
+  "email",
+  "expiration_time",
+  "total_amount",
+  "external_reference",
+  "transactions",
+  "processing_mode",
+  "manual",
+  "checkout_pro",
+  "order",
+  "type",
+  "items",
+  "title",
+  "quantity",
+  "unit_price",
+  "config",
+  "online",
+  "auto_return",
+  "success_url",
+  "pending_url",
+  "failure_url",
+  "payment_method",
+  "payment_methods",
+  "max_installments",
+  "not_allowed_types",
+  "ticket",
+  "account_money",
+  "wallet",
+  "prepaid_card",
+  "token",
+  "access_token",
+  "credential",
+  "credentials",
+  "sandbox",
+  "test",
+  "production",
+  "application",
+  "seller",
+  "collector",
+  "invalid",
+  "unsupported",
+  "minimum",
+  "maximum",
+  "required",
+  "not_allowed",
+  "enabled",
+  "disabled",
+]);
+async function providerError(response) {
+  const payload = await response.json().catch(() => null);
+  const errors = Array.isArray(payload?.errors) ? payload.errors : [payload];
+  const codes = errors
+    .slice(0, 4)
+    .map((e) => e?.code ?? e?.error)
+    .filter((code) => typeof code === "string" && /^[a-z_]{2,75}$/i.test(code));
+  const terms =
+    JSON.stringify(payload ?? {})
+      .toLowerCase()
+      .match(/[a-z_]+/g) ?? [];
+  const fields = [...new Set(terms.filter((s) => schemaTerms.has(s)))];
+  const error = new Error("HTTP " + response.status);
+  error.diagnostic = [error.message, ...codes, ...fields].join(" ");
+  error.sandboxEmail = codes.includes("invalid_email_for_sandbox");
+  return error;
+}
+
 function checkout(order, email, publicUrl) {
   const amount = (order.details.total / 100).toFixed(2);
   const title = "95 Burguer · Pedido #" + order.id;
@@ -116,7 +185,7 @@ export function mercadoPagoPayments(
       },
       ...(options.body && { body: JSON.stringify(options.body) }),
     });
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw await providerError(response);
     return response.json();
   }
 
@@ -127,15 +196,28 @@ export function mercadoPagoPayments(
         body: checkout(order, email, publicUrl),
         idempotency: order.request_id,
       });
-      if (!matches(data, order, mode) || data.status !== "created")
-        throw new Error("order");
+      if (!matches(data, order, mode) || data.status !== "created") {
+        const invalid = new Error("order");
+        invalid.diagnostic =
+          typeof data?.id === "string" &&
+          data.id.startsWith("ORDTST") !== (mode === "test")
+            ? "ambiente incompatível"
+            : "resposta de criação inválida";
+        throw invalid;
+      }
       url = redirectUrl(data);
     } catch (err) {
       console.warn(
-        "Mercado Pago: confira credencial, ambiente e checkout",
+        "Mercado Pago: falha ao abrir checkout",
         order.id,
-        /^HTTP \d{3}$/.test(err.message) ? err.message : err.name,
+        err.diagnostic ??
+          (err.message === "checkout" ? "URL de checkout inválida" : err.name),
       );
+      if (mode === "test" && err.sandboxEmail)
+        throw fail(
+          "O Mercado Pago pediu um e-mail de teste terminado em @testuser.com. Sua sacola está salva.",
+          422,
+        );
       throw unavailable();
     }
     const result = await db.query(

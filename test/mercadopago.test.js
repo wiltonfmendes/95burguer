@@ -228,6 +228,25 @@ test("Mercado Pago · Checkout Pro e fila da cozinha", async (t) => {
     assert.equal(result.payment.url, null);
   }
   assert.equal((await queue()).length, 3);
+  http = 400;
+  const warn = t.mock.method(console, "warn", () => {});
+  override = {
+    errors: [
+      {
+        code: "invalid_email_for_sandbox",
+        message: "payer.email " + order.email + " " + accessToken,
+      },
+    ],
+  };
+  const error = await call("/orders", { ...order, key: randomUUID() });
+  assert.equal(error.status, 422);
+  assert.match(error.data.error, /@testuser\.com/);
+  const log = JSON.stringify(warn.mock.calls[0].arguments);
+  assert.match(log, /HTTP 400 invalid_email_for_sandbox/);
+  assert(!log.includes(order.email));
+  assert(!log.includes(accessToken));
+  warn.mock.restore();
+  http = 200;
   for (const invalid of [
     { checkout_url: "https://mercadopago.com.br.example.org/" },
     { id: "ORD01JQ4S4KY8HWQ6NA5PXB65B3D3" },
