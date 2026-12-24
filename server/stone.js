@@ -125,6 +125,7 @@ export function stonePayments(
   }
 
   async function prepare(order) {
+    if (order.details.provider === "mercadopago") throw unavailable();
     if (order.state !== "aguardando_pagamento" || order.stone_link_id)
       return order;
     if (
@@ -173,7 +174,7 @@ export function stonePayments(
       CASE WHEN stone_expires < now()-interval '15 minutes' THEN interval '15 minutes'
            ELSE interval '6 seconds' END
       WHERE id IN (SELECT id FROM delivery95.orders
-        WHERE state='aguardando_pagamento' AND stone_next_check<=now()
+        WHERE state='aguardando_pagamento' AND stone_next_check<=now() AND stone_link_id IS NOT NULL
           AND stone_expires>now()-interval '24 hours'
           AND details->>'onlineMode'=$1 AND ($2::uuid IS NULL OR token=$2)
         ORDER BY stone_next_check LIMIT 8 FOR UPDATE SKIP LOCKED)

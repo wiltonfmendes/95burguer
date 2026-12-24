@@ -65,6 +65,18 @@ export async function connect({ url, directory, production }) {
       ON delivery95.orders(stone_link_id) WHERE stone_link_id IS NOT NULL`);
     await tx.query(`CREATE INDEX IF NOT EXISTS stone_due
       ON delivery95.orders(stone_next_check) WHERE state='aguardando_pagamento'`);
+    await tx.query(`ALTER TABLE delivery95.orders
+      ADD COLUMN IF NOT EXISTS mp_order_id text,
+      ADD COLUMN IF NOT EXISTS mp_merchant_id text,
+      ADD COLUMN IF NOT EXISTS mp_url text,
+      ADD COLUMN IF NOT EXISTS mp_expires timestamptz,
+      ADD COLUMN IF NOT EXISTS mp_next_check timestamptz,
+      ADD COLUMN IF NOT EXISTS mp_paid_at timestamptz,
+      ADD COLUMN IF NOT EXISTS mp_method text`);
+    await tx.query(`CREATE UNIQUE INDEX IF NOT EXISTS mp_order
+      ON delivery95.orders(mp_order_id) WHERE mp_order_id IS NOT NULL`);
+    await tx.query(`CREATE INDEX IF NOT EXISTS mp_due
+      ON delivery95.orders(mp_next_check) WHERE mp_next_check IS NOT NULL`);
     await tx.query(
       "CREATE INDEX IF NOT EXISTS orders_queue ON delivery95.orders ((state IN ('entregue','cancelado')),id DESC)",
     );

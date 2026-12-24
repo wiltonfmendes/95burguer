@@ -66,6 +66,7 @@ export const methods = {
 };
 export const stages = {
   aguardando_pagamento: "Aguardando pagamento",
+  pagamento_falhou: "Pagamento não concluído",
   recebido: "Recebido",
   preparando: "Em preparo",
   saiu: "Saiu para entrega",

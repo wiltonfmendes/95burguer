@@ -44,14 +44,20 @@ const db = await connect({
   directory: resolve(".local/database"),
   production,
 });
+const publicUrl = process.env.PUBLIC_URL || "https://95burguer.com";
 handleRequest = makeApp(db, {
   password,
   production,
+  provider: process.env.PAYMENT_PROVIDER,
+  mercadoPago: {
+    accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN,
+    environment: process.env.MERCADOPAGO_MODE,
+    webhookSecret: process.env.MERCADOPAGO_WEBHOOK_SECRET,
+    publicUrl,
+  },
   stone: {
     secret: process.env.STONE_SECRET_KEY,
-    publicUrl:
-      process.env.RENDER_EXTERNAL_URL ||
-      (production ? undefined : "http://" + host + ":" + port),
+    publicUrl,
   },
 });
 const payments = handleRequest.locals.payments;
@@ -62,19 +68,22 @@ async function checkPayments() {
   try {
     await payments.reconcile();
   } catch {
-    console.warn(
-      "Stone: nova tentativa de verificar pagamentos no próximo ciclo.",
-    );
+    console.warn("Nova tentativa de verificar pagamentos no próximo ciclo.");
   } finally {
     checking = false;
   }
 }
-if (payments.mode) {
-  console.log("Checkout Stone/Pagar.me", payments.mode);
+if (payments.enabled) {
+  console.log("Checkout online", payments.provider, payments.mode);
   void checkPayments();
   setInterval(checkPayments, 8000).unref();
-} else if (process.env.STONE_SECRET_KEY) {
-  console.warn("Pagamento online desativado. Confira STONE_SECRET_KEY.");
+} else if (
+  process.env.STONE_SECRET_KEY ||
+  process.env.MERCADOPAGO_ACCESS_TOKEN
+) {
+  console.warn(
+    "Pagamento online desativado. Confira as configurações de pagamento.",
+  );
 }
 console.log("95 Burguer em http://" + host + ":" + port);
 const stop = () =>

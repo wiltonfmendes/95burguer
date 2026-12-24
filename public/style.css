@@ -746,6 +746,44 @@ input[type="checkbox"] {
 .timeline .done span {
   background: #e6f0e6;
 }
+.pay-choices {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 16px 0;
+  border: 0;
+  min-width: 0;
+}
+.pay-choices legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.pay-choices label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  font-size: 15px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pay-choices label:has(:checked) {
+  border-color: #b03920;
+  background: #fff6ee;
+}
+.pay-choices input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #b03920;
+}
+.pay-choices small {
+  display: block;
+  margin-top: 3px;
+}
 .payment-info {
   margin: 14px 0;
   padding: 12px 14px;

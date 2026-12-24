@@ -24,16 +24,31 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
    Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
-## Pagamento online com Stone e Pagar.me
+## Mercado Pago · Pix, crédito à vista e débito
+
+O site usa o [Checkout Pro com a API de Orders](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order). O comprador informa o e-mail na loja e escolhe o meio de pagamento no ambiente do Mercado Pago. O débito depende dos cartões habilitados no checkout. O site não recebe os dados do cartão.
+
+1. Em **Suas integrações** no [Mercado Pago Developers](https://www.mercadopago.com.br/developers/panel/app), crie ou selecione a aplicação de Checkout Pro da loja. Escolha **Teste** nas [credenciais](https://www.mercadopago.com.br/developers/pt/docs/your-integrations/credentials) e copie o **Access Token**. O prefixo da credencial pode ser igual nos dois ambientes.
+2. No Render, em **Environment**, adicione `MERCADOPAGO_ACCESS_TOKEN` com o token de teste e clique em **Save and deploy**. O ambiente padrão é `test`. Não compartilhe o token e não o publique no GitHub. A presença do token seleciona o Mercado Pago automaticamente. Se existir uma variável `PAYMENT_PROVIDER`, defina-a como `mercadopago`.
+3. Em uma janela privada, use uma conta de comprador de teste diferente da conta vendedora. Confira o total e o retorno ao acompanhamento, simule aprovação e recusa e confira a fila da cozinha. Os pedidos de teste aprovados recebem a indicação **TESTE · Não entregar**. Teste também o pagamento na entrega.
+4. Para receber de verdade, finalize os testes e confira a titularidade da conta, as taxas e a disponibilidade de Pix e débito. Na mesma atualização, substitua o token pelo de produção e adicione `MERCADOPAGO_MODE=live`. Uma divergência entre o ambiente e a identificação da order impede o redirecionamento.
+
+O retorno padrão é pelo domínio `https://95burguer.com`. Em outra instalação, ajuste `PUBLIC_URL` para a origem HTTPS da loja. O servidor cria uma order com validade de 15 minutos e chave de idempotência. Para liberar a cozinha, [consulta a order](https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-pro/get-order/get) e confere o identificador, a referência local, o recebedor, a moeda BRL, os valores e os estados `processed` e `accredited`. A URL de retorno não comprova pagamento.
+
+**Notificações recomendadas para produção** — em [Webhooks](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/notifications), configure o evento de Orders para `https://95burguer.com/api/mercadopago/webhook` no ambiente correto. Salve a assinatura secreta como `MERCADOPAGO_WEBHOOK_SECRET` no Render. Só notificações assinadas acionam a consulta. Sem o webhook, o servidor verifica os pagamentos enquanto está ativo, em intervalos de segundos e depois a cada 15 minutos até 24 horas após o vencimento. Se o servidor estiver suspenso, as verificações periódicas são retomadas quando ele acordar.
+
+**Estornos** — cancelar na cozinha só altera o pedido no site. Faça o estorno no painel do Mercado Pago usando a referência exibida no pedido. Resolva pedidos pendentes antes de trocar as credenciais. Para suspender novos pagamentos online mantendo a consulta aos pendentes, use `PAYMENT_PROVIDER=disabled` e mantenha as credenciais.
+
+## Alternativa com Stone e Pagar.me
 
 A conta precisa ter acesso ao [Checkout Pagar.me v5](https://docs.pagar.me/reference/checkout-response) com Pix e cartão de crédito. Confira a habilitação com a Stone. O código da maquininha e a chave Pix da loja não servem para autenticar a API.
 
 1. No [painel do provedor](https://devcenter.stone.com.br/stone-v5-chaves-de-acesso), selecione o modo de teste e copie a chave secreta iniciada por `sk_test_`.
-2. No serviço web do Render, abra **Environment**, adicione `STONE_SECRET_KEY` com esse valor, salve e publique. Para testar localmente, coloque a variável em `.env`. Nunca publique a chave no GitHub ou no navegador.
+2. No serviço web do Render, abra **Environment**, adicione `STONE_SECRET_KEY` com esse valor e `PAYMENT_PROVIDER=stone`, salve e publique. Para testar localmente, coloque as variáveis em `.env`. Nunca publique a chave no GitHub ou no navegador.
 3. Reabra o cardápio e escolha **Pix ou crédito online · Teste**. Simule um Pix e um cartão no ambiente de teste. Confira se o total inclui a entrega e se a cozinha só recebe pedidos confirmados, com a indicação de teste. Verifique também uma recusa. Consulte o [guia de teste do checkout](https://docs.pagar.me/docs/checkout_pagarme_skill_order).
 4. Antes de vender, confira a conta recebedora, as taxas e os meios habilitados. Finalize os testes pendentes. A chave de produção ativa cobranças reais. Sem a variável, ficam disponíveis apenas as opções de pagamento na entrega.
 
-O servidor cria um [link de uso único](https://docs.pagar.me/reference/criar-link) com validade de 15 minutos, crédito à vista ou Pix válido por 10 minutos após a geração do QR Code. Os dados do cartão ficam com o provedor. O retorno usa a URL fornecida pelo Render. Pagamento na entrega segue direto para a cozinha.
+O servidor cria um [link de uso único](https://docs.pagar.me/reference/criar-link) com validade de 15 minutos, crédito à vista ou Pix válido por 10 minutos após a geração do QR Code. Os dados do cartão ficam com o provedor. O retorno usa o domínio da loja. Pagamento na entrega segue direto para a cozinha.
 
 O servidor [consulta o link](https://docs.pagar.me/reference/obter-link) com a chave secreta e confere a identificação, o total em centavos e a sessão paga. O retorno do navegador não aprova pedidos. Não é necessário cadastrar webhook para esse fluxo. A verificação ocorre a cada poucos segundos enquanto o servidor está ativo. Após 15 minutos do vencimento do link, a consulta passa a cada 15 minutos até 24 horas depois do vencimento. Se o servidor estiver suspenso, a verificação volta quando o serviço acordar. Mantenha a fila da cozinha aberta durante o atendimento e use um servidor sempre ativo para operação comercial.
 

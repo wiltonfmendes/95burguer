@@ -11,6 +11,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { stonePayments } from "./stone.js";
+import { mercadoPagoPayments } from "./mercadopago.js";
 import {
   catalogSchema,
   orderSchema,
@@ -21,29 +22,37 @@ import {
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const first = async (db, sql, params = []) =>
   (await db.query(sql, params)).rows[0];
-const receipt = (r, mode) => ({
-  id: r.id,
-  token: r.token,
-  state: r.state,
-  ...(r.details.method === "online" && {
-    payment: {
-      mode: r.details.onlineMode,
-      paid: Boolean(r.stone_paid_at),
-      expires: r.stone_expires,
-      url:
-        mode &&
-        mode === r.details.onlineMode &&
-        r.state === "aguardando_pagamento" &&
-        new Date(r.stone_expires).getTime() > Date.now()
-          ? r.stone_url
-          : null,
-    },
-  }),
-  total: r.details.total,
-  created: r.created_at,
-  estimate: r.details.estimate,
-  lines: r.details.lines.map(({ name, qty }) => ({ name, qty })),
-});
+const receipt = (r, payments) => {
+  const provider = r.details.provider ?? "stone";
+  const mp = provider === "mercadopago";
+  const expires = mp ? r.mp_expires : r.stone_expires;
+  return {
+    id: r.id,
+    token: r.token,
+    state: r.state,
+    ...(r.details.method === "online" && {
+      payment: {
+        mode: r.details.onlineMode,
+        provider,
+        paid: Boolean(mp ? r.mp_paid_at : r.stone_paid_at),
+        expires,
+        url:
+          payments.provider === provider &&
+          payments.mode === r.details.onlineMode &&
+          r.state === "aguardando_pagamento" &&
+          new Date(expires).getTime() > Date.now()
+            ? mp
+              ? r.mp_url
+              : r.stone_url
+            : null,
+      },
+    }),
+    total: r.details.total,
+    created: r.created_at,
+    estimate: r.details.estimate,
+    lines: r.details.lines.map(({ name, qty }) => ({ name, qty })),
+  };
+};
 const limiter = (minutes, limit) =>
   rateLimit({
     windowMs: minutes * 60000,
@@ -52,9 +61,24 @@ const limiter = (minutes, limit) =>
     legacyHeaders: false,
     message: { error: "Muitas tentativas. Aguarde alguns minutos." },
   });
-export function makeApp(db, { password, production = false, stone }) {
+export function makeApp(
+  db,
+  { password, production = false, stone, mercadoPago, provider },
+) {
   const app = express();
-  const payments = stonePayments(db, stone);
+  const mp = mercadoPagoPayments(db, mercadoPago);
+  const legacy = stonePayments(db, stone);
+  const selected =
+    provider ?? (mercadoPago?.accessToken ? "mercadopago" : "stone");
+  const active =
+    selected === "mercadopago" ? mp : selected === "stone" ? legacy : null;
+  const payments = {
+    mode: active?.mode ?? null,
+    provider: active?.mode ? selected : null,
+    enabled: Boolean(mp.mode || legacy.mode),
+    reconcile: (token) =>
+      Promise.all([mp.reconcile(token), legacy.reconcile(token)]),
+  };
   app.locals.payments = payments;
   app.disable("x-powered-by");
   if (production) app.set("trust proxy", 1);
@@ -84,6 +108,11 @@ export function makeApp(db, { password, production = false, stone }) {
     },
     express.json({ limit: "512kb" }),
   );
+  app.post("/api/mercadopago/webhook", limiter(1, 180), mp.webhook);
+  app.get("/pagamento/retorno/:token", (req, res) => {
+    const token = z.uuid().parse(req.params.token);
+    res.set("Cache-Control", "no-store").redirect(303, "/#pedido=" + token);
+  });
   const catalogSql = "SELECT version,data FROM delivery95.catalog WHERE id=1";
   app.get("/health", async (req, res) => {
     await db.query("SELECT 1");
@@ -95,6 +124,7 @@ export function makeApp(db, { password, production = false, stone }) {
       version,
       ...data,
       onlineMode: payments.mode,
+      paymentProvider: payments.provider,
       products: data.products.filter((p) => p.available),
     });
   });
@@ -114,7 +144,12 @@ export function makeApp(db, { password, production = false, stone }) {
             "O cardápio mudou. Confira sua sacola e confirme novamente.",
             409,
           );
-        const details = priceOrder(data, input, payments.mode);
+        const details = priceOrder(
+          data,
+          input,
+          payments.mode,
+          payments.provider,
+        );
         order = await first(
           tx,
           `INSERT INTO delivery95.orders(request_id,fingerprint,token,details,state)
@@ -133,7 +168,19 @@ export function makeApp(db, { password, production = false, stone }) {
         throw fail("Essa tentativa já corresponde a outro pedido.", 409);
       return order;
     });
-    res.status(201).json(receipt(await payments.prepare(row), payments.mode));
+    if (
+      row.state === "aguardando_pagamento" &&
+      (row.details.provider ?? "stone") !== payments.provider
+    )
+      throw fail(
+        "O pagamento online mudou. Confira as opções disponíveis.",
+        409,
+      );
+    const prepared =
+      row.state === "aguardando_pagamento"
+        ? await active.prepare(row, input.email)
+        : row;
+    res.status(201).json(receipt(prepared, payments));
   });
   app.get("/api/orders/:token", async (req, res) => {
     const token = z.uuid().parse(req.params.token);
@@ -143,13 +190,13 @@ export function makeApp(db, { password, production = false, stone }) {
       [token],
     );
     if (!row) throw fail("Pedido não encontrado.", 404);
-    if (row.state === "aguardando_pagamento" && payments.mode) {
+    if (row.state === "aguardando_pagamento" && payments.enabled) {
       await payments.reconcile(token);
       row = await first(db, "SELECT * FROM delivery95.orders WHERE token=$1", [
         token,
       ]);
     }
-    res.json(receipt(row, payments.mode));
+    res.json(receipt(row, payments));
   });
   const cookie = "cozinha95";
   const cookieOptions = {
@@ -230,8 +277,9 @@ export function makeApp(db, { password, production = false, stone }) {
       .max(2147483647)
       .parse(req.query.before || 2147483647);
     const orders = await db.query(
-      `SELECT id,state,created_at,updated_at,details,stone_paid_at FROM delivery95.orders
-      WHERE state <> 'aguardando_pagamento'
+      `SELECT id,state,created_at,updated_at,details,COALESCE(mp_paid_at,stone_paid_at) AS paid_at,mp_method,mp_order_id FROM delivery95.orders
+      WHERE state NOT IN ('aguardando_pagamento','pagamento_falhou')
+        AND (details->>'method' <> 'online' OR COALESCE(mp_paid_at,stone_paid_at) IS NOT NULL)
         AND (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
       [closed, before],
     );

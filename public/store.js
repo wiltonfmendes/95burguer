@@ -217,12 +217,14 @@ function contact() {
 }
 $("deliveryInfo").onclick = deliveryInfo;
 function checkout() {
+  const mp = menu.paymentProvider === "mercadopago";
   const deliveryOptions = menu.methods
     .map((m) => `<option value="${m}">${methods[m]}</option>`)
     .join("");
-  const options = menu.onlineMode
-    ? `<optgroup label="Na entrega">${deliveryOptions}</optgroup><optgroup label="Pagar agora"><option value="online">Pix ou crédito online${menu.onlineMode === "test" ? " · Teste" : ""}</option></optgroup>`
-    : deliveryOptions;
+  const options =
+    menu.onlineMode && !mp
+      ? `<optgroup label="Na entrega">${deliveryOptions}</optgroup><optgroup label="Pagar agora"><option value="online">Pix ou crédito online${menu.onlineMode === "test" ? " · Teste" : ""}</option></optgroup>`
+      : deliveryOptions;
   const input = (name, label, extra = "") =>
     `<label>${label}<input name="${name}" value="${esc(checkoutDraft[name])}" ${extra}></label>`;
   dialog(
@@ -232,21 +234,38 @@ function checkout() {
  <label>Bairro<select name="zone" required><option value="">Escolha seu bairro</option>${menu.zones.map((z) => `<option value="${esc(z.name)}">${esc(z.name)} · ${money(z.fee)}</option>`).join("")}</select></label>
  <div class="split">${input("street", "Rua ou avenida", 'required minlength="2" maxlength="130" autocomplete="address-line1"')}${input("number", "Número", 'required maxlength="15"')}</div>
  ${input("complement", "Complemento ou referência", 'maxlength="160" autocomplete="address-line2"')}${input("note", "Observação para a entrega", 'maxlength="250" placeholder="Ex. preciso de troco para R$ 50"')}
- <label>${menu.onlineMode ? "Forma de pagamento" : "Pagamento na entrega"}<select name="method" required>${options}</select></label></div>
- <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br>Escolha Pix ou cartão de crédito na próxima tela. O preparo começa após a confirmação do pagamento.</div>
+ ${
+   mp
+     ? `<fieldset class="pay-choices"><legend>Como quer pagar?</legend>
+ <label><input type="radio" name="payWhen" value="online"><span><b>Mercado Pago${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Pix, crédito ou débito</small></span></label>
+ <label><input type="radio" name="payWhen" value="delivery" checked><span><b>Na entrega</b><small>Pague ao receber</small></span></label></fieldset>
+ <label id="emailField" hidden>E-mail para o Mercado Pago<input type="email" name="email" autocomplete="email" maxlength="128" value="${esc(checkoutDraft.email)}" disabled></label>`
+     : ""
+ }
+ <label id="deliveryField">${menu.onlineMode ? "Forma de pagamento" : "Pagamento na entrega"}<select name="method" required>${options}</select></label></div>
+ <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : mp ? "<strong>Pagamento seguro · Mercado Pago</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br>${mp ? "Escolha Pix ou cartão na próxima tela. O débito depende dos cartões aceitos pelo Mercado Pago." : "Escolha Pix ou cartão de crédito na próxima tela."} O pedido só chega à cozinha após a confirmação.</div>
  <div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full"><span id="submitText">Confirmar pedido</span> ${icon("arrow-right")}</button></form>`,
     "checkout",
   );
   const form = $("checkout");
   form.elements.zone.value = checkoutDraft.zone || "";
+  if (mp && checkoutDraft.payWhen === "online")
+    form.elements.payWhen.value = "online";
   if (
     menu.methods.includes(checkoutDraft.method) ||
-    (menu.onlineMode && checkoutDraft.method === "online")
+    (!mp && menu.onlineMode && checkoutDraft.method === "online")
   )
     form.elements.method.value = checkoutDraft.method;
   const update = () => {
+    const payNow = mp && form.elements.payWhen.value === "online";
+    if (mp) {
+      $("emailField").hidden = !payNow;
+      form.elements.email.disabled = !payNow;
+      form.elements.email.required = payNow;
+      $("deliveryField").hidden = payNow;
+    }
     checkoutDraft = Object.fromEntries(new FormData(form));
-    const online = checkoutDraft.method === "online";
+    const online = payNow || checkoutDraft.method === "online";
     $("onlineInfo").hidden = !online;
     $("submitText").textContent = online
       ? "Ir para pagamento"
@@ -260,7 +279,8 @@ function checkout() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     update();
-    const { method, ...customer } = checkoutDraft;
+    const { method: choice, payWhen, email, ...customer } = checkoutDraft;
+    const method = payWhen === "online" ? "online" : choice;
     customer.phone = customer.phone.replace(/\D/g, "");
     if (!/^\d{10,11}$/.test(customer.phone)) {
       $("checkoutError").textContent = "Informe o celular com DDD.";
@@ -273,7 +293,11 @@ function checkout() {
       version: menu.version,
       customer,
       method,
-      ...(method === "online" && { onlineMode: menu.onlineMode }),
+      ...(method === "online" && {
+        onlineMode: menu.onlineMode,
+        provider: menu.paymentProvider,
+        email,
+      }),
       expectedTotal: subtotal() + z.fee,
       lines: cart.map(({ id, qty, extras, note }) => ({
         id,
@@ -323,6 +347,7 @@ async function sendPending(payload) {
       ...stored("history", []).filter((o) => o.token !== order.token),
     ].slice(0, 30),
   );
+  if (order.payment?.url) save("retryBag", { token: order.token, items: cart });
   save("pending", null);
   cart = [];
   checkoutDraft = {};
@@ -339,6 +364,25 @@ function drawTracking(o) {
   const sequence = ["recebido", "preparando", "saiu", "entregue"];
   const payment = o.payment;
   const test = payment?.mode === "test";
+  const retry = stored("retryBag", null);
+  if (retry?.token === o.token && payment?.paid) save("retryBag", null);
+  if (o.state === "pagamento_falhou") {
+    dialog(
+      "Acompanhar pedido",
+      `<h2>Pagamento não concluído</h2><p>O pagamento do pedido ${code(o.id)} foi recusado, cancelado ou expirou. A cozinha não recebeu o pedido.</p>
+      ${retry?.token === o.token && !cart.length ? '<button class="primary full" id="retryPay">Recuperar sacola</button>' : ""}
+      ${contact()}`,
+      "tracking",
+    );
+    if ($("retryPay"))
+      $("retryPay").onclick = () => {
+        cart = retry.items;
+        changed();
+        save("retryBag", null);
+        showBag();
+      };
+    return;
+  }
   if (o.state === "aguardando_pagamento") {
     const deadline = date(payment.expires);
     dialog(
@@ -404,7 +448,7 @@ async function track(token, initial) {
           );
       } else if ($("trackNote")) $("trackNote").textContent = "";
       if (
-        ["entregue", "cancelado"].includes(o.state) ||
+        ["entregue", "cancelado", "pagamento_falhou"].includes(o.state) ||
         (o.state === "aguardando_pagamento" &&
           Date.now() - Date.parse(o.payment.expires) > 15 * 60000)
       )
