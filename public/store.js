@@ -237,39 +237,53 @@ function checkout() {
  ${
    mp
      ? `<fieldset class="pay-choices"><legend>Como quer pagar?</legend>
- <label><input type="radio" name="payWhen" value="online"><span><b>Mercado Pago${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Pix, crédito ou débito</small></span></label>
+ <label><input type="radio" name="payWhen" value="pix"><span><b>Pix online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Copia e Cola ou QR Code aqui no site</small></span></label>
+ <label><input type="radio" name="payWhen" value="online"><span><b>Cartão online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Crédito ou débito pelo Mercado Pago</small></span></label>
  <label><input type="radio" name="payWhen" value="delivery" checked><span><b>Na entrega</b><small>Pague ao receber</small></span></label></fieldset>
  <label id="emailField" hidden>E-mail para o Mercado Pago<input type="email" name="email" autocomplete="email" maxlength="128" value="${esc(checkoutDraft.email)}" disabled></label>`
      : ""
  }
  <label id="deliveryField">${menu.onlineMode ? "Forma de pagamento" : "Pagamento na entrega"}<select name="method" required>${options}</select></label></div>
- <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : mp ? "<strong>Pagamento seguro · Mercado Pago</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br>${mp ? "Escolha Pix ou cartão na próxima tela. O débito depende dos cartões aceitos pelo Mercado Pago." : "Escolha Pix ou cartão de crédito na próxima tela."} O pedido só chega à cozinha após a confirmação.</div>
+ <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : mp ? "<strong>Pagamento seguro · Mercado Pago</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br><span id="paymentExplanation"></span></div>
  <div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full"><span id="submitText">Confirmar pedido</span> ${icon("arrow-right")}</button></form>`,
     "checkout",
   );
   const form = $("checkout");
   form.elements.zone.value = checkoutDraft.zone || "";
-  if (mp && checkoutDraft.payWhen === "online")
-    form.elements.payWhen.value = "online";
+  if (mp && ["online", "pix"].includes(checkoutDraft.payWhen))
+    form.elements.payWhen.value = checkoutDraft.payWhen;
   if (
     menu.methods.includes(checkoutDraft.method) ||
     (!mp && menu.onlineMode && checkoutDraft.method === "online")
   )
     form.elements.method.value = checkoutDraft.method;
   const update = () => {
-    const payNow = mp && form.elements.payWhen.value === "online";
+    const pix = mp && form.elements.payWhen.value === "pix";
+    const payNow = mp && (pix || form.elements.payWhen.value === "online");
+    const simulated = pix && menu.onlineMode === "test";
     if (mp) {
-      $("emailField").hidden = !payNow;
-      form.elements.email.disabled = !payNow;
-      form.elements.email.required = payNow;
+      $("emailField").hidden = !payNow || simulated;
+      form.elements.email.disabled = !payNow || simulated;
+      form.elements.email.required = payNow && !simulated;
       $("deliveryField").hidden = payNow;
     }
     checkoutDraft = Object.fromEntries(new FormData(form));
     const online = payNow || checkoutDraft.method === "online";
     $("onlineInfo").hidden = !online;
-    $("submitText").textContent = online
-      ? "Ir para pagamento"
-      : "Confirmar pedido";
+    $("paymentExplanation").textContent = simulated
+      ? "O Mercado Pago simula a aprovação automaticamente. Não faça uma transferência."
+      : pix
+        ? "Gere o Pix aqui e pague pelo app do seu banco. O pedido chega à cozinha após a confirmação."
+        : mp
+          ? "Você vai escolher o cartão no Mercado Pago. O débito depende dos cartões aceitos."
+          : "Escolha Pix ou cartão de crédito na próxima tela.";
+    $("submitText").textContent = pix
+      ? simulated
+        ? "Simular Pix"
+        : "Gerar Pix"
+      : online
+        ? "Ir para pagamento"
+        : "Confirmar pedido";
     const z = menu.zones.find((z) => z.name === checkoutDraft.zone);
     $("totals").innerHTML =
       `<div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><div class="sum"><span>Entrega</span><b>${z ? money(z.fee) : "Escolha o bairro"}</b></div><div class="sum total"><span>Total</span><b>${z ? money(subtotal() + z.fee) : "—"}</b></div>`;
@@ -280,7 +294,7 @@ function checkout() {
     e.preventDefault();
     update();
     const { method: choice, payWhen, email, ...customer } = checkoutDraft;
-    const method = payWhen === "online" ? "online" : choice;
+    const method = ["online", "pix"].includes(payWhen) ? "online" : choice;
     customer.phone = customer.phone.replace(/\D/g, "");
     if (!/^\d{10,11}$/.test(customer.phone)) {
       $("checkoutError").textContent = "Informe o celular com DDD.";
@@ -296,6 +310,7 @@ function checkout() {
       ...(method === "online" && {
         onlineMode: menu.onlineMode,
         provider: menu.paymentProvider,
+        ...(payWhen === "pix" && { onlineMethod: "pix" }),
         email,
       }),
       expectedTotal: subtotal() + z.fee,
@@ -317,6 +332,10 @@ function checkout() {
       } else toast(err.message);
     }
   };
+}
+// History only needs a link to the receipt. Fetch active payment data on resume.
+function historyEntry({ id, token, state, total, created }) {
+  return { id, token, state, total, created };
 }
 async function sendPending(payload) {
   let order;
@@ -343,11 +362,12 @@ async function sendPending(payload) {
   save(
     "history",
     [
-      order,
+      historyEntry(order),
       ...stored("history", []).filter((o) => o.token !== order.token),
     ].slice(0, 30),
   );
-  if (order.payment?.url) save("retryBag", { token: order.token, items: cart });
+  if (order.payment?.url || order.payment?.method === "pix")
+    save("retryBag", { token: order.token, items: cart });
   save("pending", null);
   cart = [];
   checkoutDraft = {};
@@ -359,6 +379,53 @@ function guardCheckout() {
   const pending = stored("pending", null);
   if (pending) sendPending(pending).catch((e) => toast(e.message));
   else checkout();
+}
+function showPix(o) {
+  const test = o.payment.mode === "test";
+  const codeText = o.payment.pixCode;
+  const expired = Date.parse(o.payment.expires) <= Date.now();
+  dialog(
+    "Acompanhar pedido",
+    `
+    <div class="track-head">${icon("clock-3")}<h2>Pix · ${money(o.total)}</h2></div>
+    <p>Pedido ${code(o.id)} · Mercado Pago</p>
+    <div class="payment-info" role="status">${
+      test
+        ? "<strong>Simulação · Não transfira dinheiro</strong><br>O Mercado Pago simula a confirmação automaticamente."
+        : expired
+          ? "Pix expirado. Se já pagou, fale com a loja antes de fazer outro pedido."
+          : "<strong>Aguardando pagamento</strong><br>Se já pagou, aguarde a confirmação aqui."
+    }</div>
+    ${
+      codeText
+        ? `<div class="pix-box">
+      ${!test ? "<p>Copie o código e cole em <b>Pix Copia e Cola</b> no app do seu banco. Confira o valor e o recebedor antes de pagar.</p>" : ""}
+      <button type="button" id="copyPix" class="primary full">${test ? "Copiar código de teste" : "Copiar código Pix"}</button>
+      <input id="pixCode" aria-label="Pix Copia e Cola" readonly value="${esc(codeText)}">
+      <img src="/api/orders/${encodeURIComponent(o.token)}/pix.png" width="208" height="208" alt="QR Code do Pix${test ? " de teste" : ""}">
+      <small>${test ? "QR Code de teste · Sem cobrança" : "Válido até " + date(o.payment.expires)}</small>
+      </div>`
+        : ""
+    }
+    ${contact()}<p class="hint" id="trackNote" role="status"></p>`,
+    "tracking",
+  );
+  const copy = $("copyPix");
+  if (!copy) return;
+  const field = $("pixCode");
+  field.onclick = () => field.select();
+  copy.onclick = async () => {
+    if (Date.now() >= Date.parse(o.payment.expires))
+      return toast("Este Pix expirou.");
+    try {
+      await navigator.clipboard.writeText(codeText);
+      copy.textContent = "Código copiado";
+    } catch {
+      field.focus();
+      field.select();
+      toast("Selecione Copiar para usar o código.");
+    }
+  };
 }
 function drawTracking(o) {
   const sequence = ["recebido", "preparando", "saiu", "entregue"];
@@ -384,6 +451,7 @@ function drawTracking(o) {
     return;
   }
   if (o.state === "aguardando_pagamento") {
+    if (payment.method === "pix") return showPix(o);
     const deadline = date(payment.expires);
     dialog(
       "Acompanhar pedido",
@@ -436,7 +504,7 @@ async function track(token, initial) {
     try {
       const o = data || (await api("/orders/" + encodeURIComponent(token)));
       if (screen !== "tracking" || activeToken !== token) return;
-      const status = o.state + Boolean(o.payment?.url);
+      const status = o.state + Boolean(o.payment?.url || o.payment?.pixCode);
       if (lastState !== status) {
         drawTracking(o);
         lastState = status;
@@ -444,7 +512,7 @@ async function track(token, initial) {
         if (h.some((x) => x.token === token))
           save(
             "history",
-            h.map((x) => (x.token === token ? o : x)),
+            h.map((x) => (x.token === token ? historyEntry(o) : x)),
           );
       } else if ($("trackNote")) $("trackNote").textContent = "";
       if (

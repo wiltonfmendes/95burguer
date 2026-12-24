@@ -746,6 +746,33 @@ input[type="checkbox"] {
 .timeline .done span {
   background: #e6f0e6;
 }
+.pix-box {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.pix-box p {
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pix-box img {
+  display: block;
+  margin: 12px auto 6px;
+  width: min(100%, 208px);
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pix-box input {
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 9px;
+}
 .pay-choices {
   display: grid;
   gap: 8px;

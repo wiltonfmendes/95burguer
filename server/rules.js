@@ -86,6 +86,7 @@ export const orderSchema = z.object({
   method: z.union([method, z.literal("online")]),
   onlineMode: z.enum(["live", "test"]).optional(),
   provider: z.enum(["stone", "mercadopago"]).optional(),
+  onlineMethod: z.enum(["pix", "checkout"]).optional(),
   email: z.email().max(128).optional(),
   lines: z
     .array(
@@ -106,13 +107,20 @@ export function priceOrder(menu, input, onlineMode = null, provider = "stone") {
   if (!menu.open) throw fail("A loja fechou. Sua sacola está salva.", 409);
   const zone = menu.zones.find((z) => z.name === input.customer.zone);
   const online = input.method === "online";
+  if (input.onlineMethod && (!online || provider !== "mercadopago"))
+    throw fail("Revise a forma de pagamento.", 409);
   if (
     online &&
     (input.onlineMode !== onlineMode ||
       (input.provider ?? "stone") !== provider)
   )
     throw fail("O pagamento online mudou. Confira as opções disponíveis.", 409);
-  if (online && provider === "mercadopago" && !input.email)
+  if (
+    online &&
+    provider === "mercadopago" &&
+    !input.email &&
+    !(input.onlineMethod === "pix" && onlineMode === "test")
+  )
     throw fail("Informe o e-mail para o pagamento no Mercado Pago.");
   if (!zone || (online ? !onlineMode : !menu.methods.includes(input.method)))
     throw fail("Revise o bairro e a forma de pagamento.", 409);
@@ -140,6 +148,10 @@ export function priceOrder(menu, input, onlineMode = null, provider = "stone") {
     customer: input.customer,
     method: input.method,
     ...(online && { onlineMode, provider }),
+    ...(online &&
+      provider === "mercadopago" && {
+        onlineMethod: input.onlineMethod ?? "checkout",
+      }),
     lines,
     subtotal,
     fee: zone.fee,

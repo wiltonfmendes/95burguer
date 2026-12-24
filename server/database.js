@@ -69,6 +69,7 @@ export async function connect({ url, directory, production }) {
       ADD COLUMN IF NOT EXISTS mp_order_id text,
       ADD COLUMN IF NOT EXISTS mp_merchant_id text,
       ADD COLUMN IF NOT EXISTS mp_url text,
+      ADD COLUMN IF NOT EXISTS mp_pix_code text,
       ADD COLUMN IF NOT EXISTS mp_expires timestamptz,
       ADD COLUMN IF NOT EXISTS mp_next_check timestamptz,
       ADD COLUMN IF NOT EXISTS mp_paid_at timestamptz,

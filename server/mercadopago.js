@@ -36,6 +36,9 @@ const schemaTerms = new Set([
   "failure_url",
   "payment_method",
   "payment_methods",
+  "bank_transfer",
+  "pix",
+  "first_name",
   "max_installments",
   "not_allowed_types",
   "ticket",
@@ -81,6 +84,28 @@ async function providerError(response) {
 
 function checkout(order, email, publicUrl) {
   const amount = (order.details.total / 100).toFixed(2);
+  if (order.details.onlineMethod === "pix") {
+    return {
+      type: "online",
+      processing_mode: "automatic",
+      total_amount: amount,
+      external_reference: order.request_id,
+      // APRO is the official sandbox scenario. Production uses the buyer's email.
+      payer:
+        order.details.onlineMode === "test"
+          ? { email: "test_payer@example.com", first_name: "APRO" }
+          : { email },
+      transactions: {
+        payments: [
+          {
+            amount,
+            expiration_time: "PT30M",
+            payment_method: { id: "pix", type: "bank_transfer" },
+          },
+        ],
+      },
+    };
+  }
   const title = "95 Burguer · Pedido #" + order.id;
   const back = new URL("/pagamento/retorno/" + order.token, publicUrl).href;
   return {
@@ -113,19 +138,39 @@ function cents(amount) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-function matches(data, order, mode) {
+function matches(data, order, mode, creatingPix = false) {
   return (
     typeof data.id === "string" &&
     orderId.test(data.id) &&
     data.id.startsWith("ORDTST") === (mode === "test") &&
     data.type === "online" &&
-    data.currency === "BRL" &&
+    (data.currency === "BRL" ||
+      (creatingPix && data.currency == null && data.country_code === "BRA")) &&
     data.external_reference === order.request_id &&
     cents(data.total_amount) === order.details.total &&
     /^\d+$/.test(String(data.user_id))
   );
 }
 
+function readPixCode(data, order) {
+  const payment = data.transactions?.payments?.[0];
+  const method = payment?.payment_method;
+  if (
+    method?.id !== "pix" ||
+    method.type !== "bank_transfer" ||
+    cents(payment.amount) !== order.details.total
+  )
+    throw new Error("payment");
+  const code = method.qr_code;
+  if (
+    typeof code !== "string" ||
+    !code.startsWith("000201") ||
+    code.length > 2048 ||
+    !code.toLowerCase().includes("br.gov.bcb.pix")
+  )
+    throw new Error("pix_code");
+  return code;
+}
 function redirectUrl(data) {
   const url = new URL(data.checkout_url);
   if (
@@ -185,13 +230,21 @@ export function mercadoPagoPayments(
   }
 
   async function create(order, email) {
-    let data, url;
+    const pix = order.details.onlineMethod === "pix";
+    let data,
+      url = null,
+      pixCode = null;
     try {
       data = await call("", {
         body: checkout(order, email, publicUrl),
         idempotency: order.request_id,
       });
-      if (!matches(data, order, mode) || data.status !== "created") {
+      if (
+        !matches(data, order, mode, pix) ||
+        !(pix
+          ? ["action_required", "processed", "processing"].includes(data.status)
+          : data.status === "created")
+      ) {
         const invalid = new Error("order");
         invalid.diagnostic =
           typeof data?.id === "string" &&
@@ -200,17 +253,29 @@ export function mercadoPagoPayments(
             : "resposta de criação inválida";
         throw invalid;
       }
-      url = redirectUrl(data);
+      if (pix) {
+        if (data.status === "action_required")
+          pixCode = readPixCode(data, order);
+      } else url = redirectUrl(data);
     } catch (err) {
       console.warn(
-        "Mercado Pago: falha ao abrir checkout",
+        pix
+          ? "Mercado Pago: falha ao gerar Pix"
+          : "Mercado Pago: falha ao abrir checkout",
         order.id,
         err.diagnostic ??
-          (err.message === "checkout" ? "URL de checkout inválida" : err.name),
+          (["checkout", "payment", "pix_code"].includes(err.message)
+            ? err.message
+            : err.name),
       );
       if (mode === "test" && err.sandboxEmail)
         throw fail(
           "O Mercado Pago pediu um e-mail de teste terminado em @testuser.com. Sua sacola está salva.",
+          422,
+        );
+      if (pix)
+        throw fail(
+          "Não foi possível gerar o Pix. Sua sacola está salva. Tente novamente ou escolha outra forma de pagamento.",
           422,
         );
       throw unavailable();
@@ -218,9 +283,9 @@ export function mercadoPagoPayments(
     const result = await db.query(
       `UPDATE delivery95.orders
       SET mp_order_id=$2, mp_merchant_id=$3, mp_url=$4, mp_next_check=now(),
-        mp_expires=created_at+interval '15 minutes'
+        mp_pix_code=$5, mp_expires=created_at+interval '1 minute' * $6::int
       WHERE id=$1 AND state='aguardando_pagamento' AND mp_order_id IS NULL RETURNING *`,
-      [order.id, data.id, String(data.user_id), url],
+      [order.id, data.id, String(data.user_id), url, pixCode, pix ? 30 : 15],
     );
     return (
       result.rows[0] ??
@@ -238,7 +303,7 @@ export function mercadoPagoPayments(
     if (
       !mode ||
       order.details.provider !== "mercadopago" ||
-      !email ||
+      (!email && !(mode === "test" && order.details.onlineMethod === "pix")) ||
       order.details.onlineMode !== mode ||
       Date.now() - Date.parse(order.created_at) > lifetime
     )
@@ -260,9 +325,28 @@ export function mercadoPagoPayments(
         String(data.user_id) !== order.mp_merchant_id
       )
         return;
+      if (
+        order.details.onlineMethod === "pix" &&
+        data.status === "action_required" &&
+        !order.mp_pix_code
+      ) {
+        await db.query(
+          `UPDATE delivery95.orders SET mp_pix_code=$2
+          WHERE id=$1 AND mp_pix_code IS NULL AND state='aguardando_pagamento' AND mp_expires>now()`,
+          [order.id, readPixCode(data, order)],
+        );
+        return;
+      }
       const paid =
         data.status === "processed" &&
         data.status_detail === "accredited" &&
+        (order.details.onlineMethod !== "pix" ||
+          data.transactions?.payments?.some(
+            (p) =>
+              p.status === "processed" &&
+              p.payment_method?.id === "pix" &&
+              cents(p.amount) === order.details.total,
+          )) &&
         cents(data.total_paid_amount) === order.details.total;
       const failed =
         ["failed", "expired", "canceled"].includes(data.status) &&
@@ -271,7 +355,7 @@ export function mercadoPagoPayments(
       await db.query(
         `UPDATE delivery95.orders SET
         state=$3, mp_paid_at=CASE WHEN $4 THEN now() ELSE NULL END, mp_method=$5,
-        mp_url=NULL, mp_next_check=NULL, updated_at=now()
+        mp_url=NULL, mp_pix_code=NULL, mp_next_check=NULL, updated_at=now()
         WHERE id=$1 AND mp_order_id=$2 AND state='aguardando_pagamento'`,
         [
           order.id,
@@ -298,7 +382,7 @@ export function mercadoPagoPayments(
           AND details->>'onlineMode'=$1 AND ($2::uuid IS NULL OR token=$2)
           AND ($3::text IS NULL OR mp_order_id=$3)
         ORDER BY mp_next_check LIMIT 8 FOR UPDATE SKIP LOCKED)
-      RETURNING id,request_id,mp_order_id,mp_merchant_id,details`,
+      RETURNING id,request_id,mp_order_id,mp_merchant_id,mp_pix_code,details`,
       [mode, token, mpId],
     );
     await Promise.all(due.rows.map(check));

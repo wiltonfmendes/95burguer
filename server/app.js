@@ -10,6 +10,7 @@ import {
 } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import QRCode from "qrcode";
 import { stonePayments } from "./stone.js";
 import { mercadoPagoPayments } from "./mercadopago.js";
 import {
@@ -26,6 +27,11 @@ const receipt = (r, payments) => {
   const provider = r.details.provider ?? "stone";
   const mp = provider === "mercadopago";
   const expires = mp ? r.mp_expires : r.stone_expires;
+  const payable =
+    payments.provider === provider &&
+    payments.mode === r.details.onlineMode &&
+    r.state === "aguardando_pagamento" &&
+    new Date(expires).getTime() > Date.now();
   return {
     id: r.id,
     token: r.token,
@@ -36,15 +42,12 @@ const receipt = (r, payments) => {
         provider,
         paid: Boolean(mp ? r.mp_paid_at : r.stone_paid_at),
         expires,
-        url:
-          payments.provider === provider &&
-          payments.mode === r.details.onlineMode &&
-          r.state === "aguardando_pagamento" &&
-          new Date(expires).getTime() > Date.now()
-            ? mp
-              ? r.mp_url
-              : r.stone_url
-            : null,
+        url: payable ? (mp ? r.mp_url : r.stone_url) : null,
+        ...(mp &&
+          r.details.onlineMethod === "pix" && {
+            method: "pix",
+            pixCode: payable ? r.mp_pix_code : null,
+          }),
       },
     }),
     total: r.details.total,
@@ -197,6 +200,26 @@ export function makeApp(
       ]);
     }
     res.json(receipt(row, payments));
+  });
+  app.get("/api/orders/:token/pix.png", limiter(1, 60), async (req, res) => {
+    const token = z.uuid().parse(req.params.token);
+    const row = await first(
+      db,
+      "SELECT * FROM delivery95.orders WHERE token=$1 AND mp_pix_code IS NOT NULL",
+      [token],
+    );
+    const code = row && receipt(row, payments).payment?.pixCode;
+    if (!code) throw fail("Pix indisponível.", 404);
+    // Encode the provider's exact Copia e Cola payload locally, without external services.
+    res
+      .type("png")
+      .send(
+        await QRCode.toBuffer(code, {
+          width: 480,
+          margin: 4,
+          errorCorrectionLevel: "M",
+        }),
+      );
   });
   const cookie = "cozinha95";
   const cookieOptions = {

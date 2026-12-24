@@ -259,4 +259,66 @@ test("Mercado Pago · Checkout Pro e fila da cozinha", async (t) => {
     );
   }
   assert.equal((await queue()).length, 3);
+  const pixOrder = {
+    ...order,
+    key: randomUUID(),
+    onlineMethod: "pix",
+    email: undefined,
+  };
+  const pixCode = "000201-test-br.gov.bcb.pix-" + randomUUID();
+  const method = { id: "pix", type: "bank_transfer", qr_code: pixCode };
+  override = {
+    status: "action_required",
+    status_detail: "waiting_transfer",
+    transactions: { payments: [{ amount: "51.80", payment_method: method }] },
+  };
+  const direct = await call("/orders", pixOrder);
+  assert.equal(direct.status, 201);
+  assert.equal(direct.data.payment.pixCode, pixCode);
+  assert.equal(direct.data.payment.url, null);
+  assert.equal(direct.data.state, "aguardando_pagamento");
+  const pixBody = JSON.parse(requests.at(-1).body);
+  assert.equal(pixBody.payer.first_name, "APRO");
+  assert.equal(pixBody.processing_mode, "automatic");
+  assert.equal(pixBody.transactions.payments[0].expiration_time, "PT30M");
+  assert.equal(pixBody.transactions.payments[0].amount, "51.80");
+  assert.deepEqual(pixBody.transactions.payments[0].payment_method, {
+    id: "pix",
+    type: "bank_transfer",
+  });
+  const pixPath = "/orders/" + direct.data.token;
+  const qr = () => fetch(origin + "/api" + pixPath + "/pix.png");
+  const image = await qr();
+  assert.equal(image.headers.get("content-type"), "image/png");
+  assert.equal(image.headers.get("cache-control"), "no-store");
+  assert.equal(
+    Buffer.from(await image.arrayBuffer())
+      .subarray(1, 4)
+      .toString(),
+    "PNG",
+  );
+  assert.equal((await call("/orders", pixOrder)).data.token, direct.data.token);
+  assert.equal((await queue()).length, 3);
+  override = {};
+  paid({ type: "credit_card" });
+  await due();
+  assert.equal((await call(pixPath)).data.payment.paid, false);
+  paid(method);
+  response.transactions.payments[0].amount = "51.80";
+  await due();
+  const approved = (await call(pixPath)).data;
+  assert.equal(approved.payment.paid, true);
+  assert.equal(approved.payment.pixCode, null);
+  assert.equal((await qr()).status, 404);
+  assert.equal((await queue()).length, 4);
+  assert.equal((await queue())[0].mp_method, "Pix");
+  override = {
+    status: "action_required",
+    transactions: { payments: [{ amount: "1.00", payment_method: method }] },
+  };
+  assert.equal(
+    (await call("/orders", { ...pixOrder, key: randomUUID() })).status,
+    422,
+  );
+  assert.equal((await queue()).length, 4);
 });
