@@ -100,13 +100,8 @@ function checkout(order, email, publicUrl) {
       },
       payment_method: {
         max_installments: 1,
-        // Pix uses bank_transfer. Do not disable it when removing boleto.
-        not_allowed_types: [
-          "ticket",
-          "account_money",
-          "wallet",
-          "prepaid_card",
-        ],
+        // Keep Pix (bank_transfer) and cards. Orders rejects some wallet exclusions.
+        not_allowed_types: ["ticket"],
       },
     },
   };

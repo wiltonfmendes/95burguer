@@ -118,6 +118,7 @@ test("Mercado Pago · Checkout Pro e fila da cozinha", async (t) => {
   assert.equal(body.items[0].unit_price, "51.80");
   assert.equal(body.payer.email, order.email);
   assert.equal(body.config.payment_method.max_installments, 1);
+  assert.deepEqual(body.config.payment_method.not_allowed_types, ["ticket"]);
   for (const m of ["credit_card", "debit_card", "bank_transfer"])
     assert(!body.config.payment_method.not_allowed_types.includes(m));
   const redirect = "/pagamento/retorno/" + a.data.token;
