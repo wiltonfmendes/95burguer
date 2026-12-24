@@ -367,24 +367,16 @@ function settings() {
   $("content").innerHTML =
     `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${field("logo", "Link do logo", m.logo)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
  ${textarea("zones", "Bairros atendidos · bairro | taxa em reais", m.zones.map((z) => z.name + " | " + reais(z.fee)).join("\n"), 'placeholder="Centro | 5,00"')}
- <h3>Pagamento na entrega</h3>${Object.entries(methods)
-   .map(
-     ([k, v]) =>
-       `<label class="choice"><input name="methods" value="${k}" type="checkbox" ${m.methods.includes(k) ? "checked" : ""}>${v}</label>`,
-   )
-   .join("")}
+ <h3>Pagamento online</h3><p class="quiet">Novos pedidos entram na cozinha somente após a confirmação do pagamento.</p>
  <h3>Recebimento de pedidos</h3><label class="choice"><input type="checkbox" name="open" ${m.open ? "checked" : ""}>Loja aberta para pedidos</label><p class="quiet">A abertura e o fechamento são manuais.</p><p class="error" id="settingsError" role="alert"></p><button class="primary">Salvar configurações</button></form>`;
   $("settingsForm").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
-    const fd = new FormData(form);
-    const f = Object.fromEntries(fd);
+    const f = Object.fromEntries(new FormData(form));
     const button = form.querySelector("button");
     button.disabled = true;
     try {
-      const zones = pairs(f.zones),
-        accepted = fd.getAll("methods");
-      if (!accepted.length) throw Error("Selecione uma forma de pagamento.");
+      const zones = pairs(f.zones);
       if (f.open && !zones.length)
         throw Error("Cadastre um bairro antes de abrir a loja.");
       await persist({
@@ -396,7 +388,6 @@ function settings() {
         estimate: f.estimate,
         minimum: amount(f.minimum),
         zones,
-        methods: accepted,
         open: !!f.open,
       });
       settings();

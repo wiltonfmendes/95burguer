@@ -8,7 +8,6 @@ export function initialMenu(local) {
     logo: "https://drive.google.com/file/d/14TD3dztoBs8PIIxMdHBpe13tmuMkXS5_/view",
     estimate: "",
     minimum: 0,
-    methods: ["dinheiro", "pix", "credito", "debito"],
     zones: local ? [{ name: "Centro (teste)", fee: 500 }] : [],
     categories: [{ id: "fwzdaVUqd1HqQGelFtLB", name: "Hambúrguer" }],
     products: [

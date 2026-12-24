@@ -116,7 +116,9 @@ export function makeApp(
     const token = z.uuid().parse(req.params.token);
     res.set("Cache-Control", "no-store").redirect(303, "/#pedido=" + token);
   });
-  const catalogSql = "SELECT version,data FROM delivery95.catalog WHERE id=1";
+  // Older catalogs still contain a list of payment methods for delivery.
+  const catalogSql =
+    "SELECT version,data - 'methods' AS data FROM delivery95.catalog WHERE id=1";
   app.get("/health", async (req, res) => {
     await db.query("SELECT 1");
     res.json({ ok: true });
@@ -132,6 +134,11 @@ export function makeApp(
     });
   });
   app.post("/api/orders", limiter(10, 50), async (req, res) => {
+    if (req.body?.method !== "online")
+      throw fail(
+        "Aceitamos apenas pagamentos online. Confira sua sacola e escolha como pagar.",
+        409,
+      );
     const input = orderSchema.parse(req.body);
     const fingerprint = hash(JSON.stringify(input));
     const row = await db.transaction(async (tx) => {
@@ -156,14 +163,8 @@ export function makeApp(
         order = await first(
           tx,
           `INSERT INTO delivery95.orders(request_id,fingerprint,token,details,state)
-          VALUES($1,$2,$3,$4,$5) ON CONFLICT(request_id) DO NOTHING RETURNING *`,
-          [
-            input.key,
-            fingerprint,
-            randomUUID(),
-            JSON.stringify(details),
-            details.method === "online" ? "aguardando_pagamento" : "recebido",
-          ],
+          VALUES($1,$2,$3,$4,'aguardando_pagamento') ON CONFLICT(request_id) DO NOTHING RETURNING *`,
+          [input.key, fingerprint, randomUUID(), JSON.stringify(details)],
         );
         order ??= await find();
       }
@@ -211,15 +212,13 @@ export function makeApp(
     const code = row && receipt(row, payments).payment?.pixCode;
     if (!code) throw fail("Pix indisponível.", 404);
     // Encode the provider's exact Copia e Cola payload locally, without external services.
-    res
-      .type("png")
-      .send(
-        await QRCode.toBuffer(code, {
-          width: 480,
-          margin: 4,
-          errorCorrectionLevel: "M",
-        }),
-      );
+    res.type("png").send(
+      await QRCode.toBuffer(code, {
+        width: 480,
+        margin: 4,
+        errorCorrectionLevel: "M",
+      }),
+    );
   });
   const cookie = "cozinha95";
   const cookieOptions = {

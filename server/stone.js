@@ -3,7 +3,7 @@ import { fail } from "./rules.js";
 const linkMinutes = 15;
 const unavailable = () =>
   fail(
-    "Não foi possível abrir o pagamento online. Sua sacola está salva. Tente de novo ou escolha pagar na entrega.",
+    "Não foi possível abrir o pagamento online. Sua sacola está salva. Tente de novo em alguns instantes.",
     422,
   );
 

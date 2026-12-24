@@ -12,7 +12,6 @@ const asset = z
     (s) => !s || /^https:\/\//i.test(s) || /^\/media\/[\w.-]+$/.test(s),
     "Endereço de imagem inválido.",
   );
-const method = z.enum(["pix", "dinheiro", "credito", "debito"]);
 export const catalogSchema = z
   .object({
     name: label,
@@ -22,7 +21,6 @@ export const catalogSchema = z
     logo: asset,
     estimate: z.string().trim().max(50),
     minimum: cents,
-    methods: z.array(method).min(1).max(4),
     zones: z
       .array(z.object({ name: label, fee: cents }))
       .max(200)
@@ -83,7 +81,7 @@ export const orderSchema = z.object({
     complement: z.string().trim().max(160),
     note: z.string().trim().max(250),
   }),
-  method: z.union([method, z.literal("online")]),
+  method: z.literal("online"),
   onlineMode: z.enum(["live", "test"]).optional(),
   provider: z.enum(["stone", "mercadopago"]).optional(),
   onlineMethod: z.enum(["pix", "checkout"]).optional(),
@@ -106,24 +104,25 @@ export const orderSchema = z.object({
 export function priceOrder(menu, input, onlineMode = null, provider = "stone") {
   if (!menu.open) throw fail("A loja fechou. Sua sacola está salva.", 409);
   const zone = menu.zones.find((z) => z.name === input.customer.zone);
-  const online = input.method === "online";
-  if (input.onlineMethod && (!online || provider !== "mercadopago"))
-    throw fail("Revise a forma de pagamento.", 409);
+  if (!onlineMode || !provider)
+    throw fail(
+      "Pagamentos online indisponíveis no momento. Sua sacola está salva.",
+      409,
+    );
   if (
-    online &&
-    (input.onlineMode !== onlineMode ||
-      (input.provider ?? "stone") !== provider)
+    input.method !== "online" ||
+    (input.onlineMethod && provider !== "mercadopago") ||
+    input.onlineMode !== onlineMode ||
+    (input.provider ?? "stone") !== provider
   )
     throw fail("O pagamento online mudou. Confira as opções disponíveis.", 409);
   if (
-    online &&
     provider === "mercadopago" &&
     !input.email &&
     !(input.onlineMethod === "pix" && onlineMode === "test")
   )
     throw fail("Informe o e-mail para o pagamento no Mercado Pago.");
-  if (!zone || (online ? !onlineMode : !menu.methods.includes(input.method)))
-    throw fail("Revise o bairro e a forma de pagamento.", 409);
+  if (!zone) throw fail("Revise o bairro de entrega.", 409);
   const lines = input.lines.map((line) => {
     const product = menu.products.find((p) => p.id === line.id && p.available);
     if (!product)
@@ -140,18 +139,18 @@ export function priceOrder(menu, input, onlineMode = null, provider = "stone") {
   if (subtotal < menu.minimum)
     throw fail("O subtotal está abaixo do pedido mínimo.", 409);
   const total = subtotal + zone.fee;
-  if (online && (total < 1 || total > 2147483647))
+  if (total < 1 || total > 2147483647)
     throw fail("Esse valor não permite pagamento online.");
   if (total !== input.expectedTotal)
     throw fail("O valor mudou. Confira o novo total antes de confirmar.", 409);
   return {
     customer: input.customer,
     method: input.method,
-    ...(online && { onlineMode, provider }),
-    ...(online &&
-      provider === "mercadopago" && {
-        onlineMethod: input.onlineMethod ?? "checkout",
-      }),
+    onlineMode,
+    provider,
+    ...(provider === "mercadopago" && {
+      onlineMethod: input.onlineMethod ?? "checkout",
+    }),
     lines,
     subtotal,
     fee: zone.fee,

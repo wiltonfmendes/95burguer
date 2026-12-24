@@ -6,7 +6,7 @@ const lifetime = 15 * 60000;
 const orderId = /^ORD[A-Z0-9]{15,60}$/;
 const unavailable = () =>
   fail(
-    "Não foi possível abrir o Mercado Pago. Sua sacola está salva. Tente novamente ou escolha pagar na entrega.",
+    "Não foi possível abrir o Mercado Pago. Sua sacola está salva. Tente novamente ou escolha o Pix online.",
     422,
   );
 

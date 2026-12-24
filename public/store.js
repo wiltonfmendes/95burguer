@@ -8,7 +8,6 @@ import {
   fitMobileDialog,
   icons,
   imageFallback,
-  methods,
   money,
   picture,
   productPrice,
@@ -134,8 +133,8 @@ function bagHTML() {
     return `<div class="empty-bag"><div class="bag-art">${icon("shopping-bag")}</div><strong>Sua sacola está vazia</strong><p>Escolha um lanche no cardápio<br>para começar seu pedido.</p></div>`;
   return `<div class="bag-lines">${cart.map((l, i) => `<div class="bag-line"><div><strong>${esc(product(l.id)?.name || l.name)}</strong><small>${esc(l.extras.join(", "))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ""}</div><div class="bag-controls"><div class="quantity-row"><div class="step"><button data-minus="${i}" aria-label="Diminuir quantidade">−</button><b>${l.qty}</b><button data-plus="${i}" aria-label="Aumentar quantidade">+</button></div><button class="remove-item" data-remove="${i}" aria-label="Remover ${esc(l.name)}">${icon("trash-2")}</button></div><b>${unit(l) === null ? "Indisponível" : money(unit(l) * l.qty)}</b></div></div>`).join("")}</div>
     <div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><p class="hint">Entrega calculada pelo bairro.</p>
-    <button class="primary full" data-checkout ${!menu?.open || cart.some((l) => unit(l) === null) || subtotal() < menu.minimum ? "disabled" : ""}>Continuar pedido ${icon("arrow-right")}</button>
-    ${!menu?.open ? '<p class="hint">A loja está fechada.</p>' : subtotal() < menu.minimum ? `<p class="hint">Pedido mínimo de ${money(menu.minimum)}.</p>` : ""}`;
+    <button class="primary full" data-checkout ${!menu?.open || !menu.onlineMode || cart.some((l) => unit(l) === null) || subtotal() < menu.minimum ? "disabled" : ""}>Continuar pedido ${icon("arrow-right")}</button>
+    ${!menu?.open ? '<p class="hint">A loja está fechada.</p>' : !menu.onlineMode ? '<p class="error">Pagamentos online indisponíveis no momento. Sua sacola está salva.</p>' : subtotal() < menu.minimum ? `<p class="hint">Pedido mínimo de ${money(menu.minimum)}.</p>` : ""}`;
 }
 function drawBag() {
   const count = cart.reduce((s, l) => s + l.qty, 0);
@@ -217,14 +216,8 @@ function contact() {
 }
 $("deliveryInfo").onclick = deliveryInfo;
 function checkout() {
+  if (!menu?.onlineMode) return showBag();
   const mp = menu.paymentProvider === "mercadopago";
-  const deliveryOptions = menu.methods
-    .map((m) => `<option value="${m}">${methods[m]}</option>`)
-    .join("");
-  const options =
-    menu.onlineMode && !mp
-      ? `<optgroup label="Na entrega">${deliveryOptions}</optgroup><optgroup label="Pagar agora"><option value="online">Pix ou crédito online${menu.onlineMode === "test" ? " · Teste" : ""}</option></optgroup>`
-      : deliveryOptions;
   const input = (name, label, extra = "") =>
     `<label>${label}<input name="${name}" value="${esc(checkoutDraft[name])}" ${extra}></label>`;
   dialog(
@@ -233,17 +226,16 @@ function checkout() {
  ${input("name", "Seu nome", 'required minlength="2" maxlength="90" autocomplete="name"')}${input("phone", "Celular com DDD", 'type="tel" required maxlength="18" autocomplete="tel" placeholder="(00) 99999-9999"')}
  <label>Bairro<select name="zone" required><option value="">Escolha seu bairro</option>${menu.zones.map((z) => `<option value="${esc(z.name)}">${esc(z.name)} · ${money(z.fee)}</option>`).join("")}</select></label>
  <div class="split">${input("street", "Rua ou avenida", 'required minlength="2" maxlength="130" autocomplete="address-line1"')}${input("number", "Número", 'required maxlength="15"')}</div>
- ${input("complement", "Complemento ou referência", 'maxlength="160" autocomplete="address-line2"')}${input("note", "Observação para a entrega", 'maxlength="250" placeholder="Ex. preciso de troco para R$ 50"')}
+ ${input("complement", "Complemento ou referência", 'maxlength="160" autocomplete="address-line2"')}${input("note", "Observação para a entrega", 'maxlength="250" placeholder="Ex. chamar no interfone"')}
  ${
    mp
      ? `<fieldset class="pay-choices"><legend>Como quer pagar?</legend>
- <label><input type="radio" name="payWhen" value="pix"><span><b>Pix online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Copia e Cola ou QR Code aqui no site</small></span></label>
- <label><input type="radio" name="payWhen" value="online"><span><b>Cartão online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Crédito ou débito pelo Mercado Pago</small></span></label>
- <label><input type="radio" name="payWhen" value="delivery" checked><span><b>Na entrega</b><small>Pague ao receber</small></span></label></fieldset>
+ <label><input type="radio" name="payWhen" value="pix" checked><span><b>Pix online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Copia e Cola ou QR Code aqui no site</small></span></label>
+ <label><input type="radio" name="payWhen" value="online"><span><b>Cartão online${menu.onlineMode === "test" ? " · Teste" : ""}</b><small>Crédito ou débito pelo Mercado Pago</small></span></label></fieldset>
  <label id="emailField" hidden>E-mail para o Mercado Pago<input type="email" name="email" autocomplete="email" maxlength="128" value="${esc(checkoutDraft.email)}" disabled></label>`
      : ""
  }
- <label id="deliveryField">${menu.onlineMode ? "Forma de pagamento" : "Pagamento na entrega"}<select name="method" required>${options}</select></label></div>
+ </div>
  <div class="payment-info" id="onlineInfo" hidden>${menu.onlineMode === "test" ? "<strong>Ambiente de teste · Sem cobrança real</strong>" : mp ? "<strong>Pagamento seguro · Mercado Pago</strong>" : "<strong>Pagamento seguro · Stone / Pagar.me</strong>"}<br><span id="paymentExplanation"></span></div>
  <div id="totals"></div><p class="error" id="checkoutError" role="alert"></p><button class="primary full"><span id="submitText">Confirmar pedido</span> ${icon("arrow-right")}</button></form>`,
     "checkout",
@@ -252,24 +244,16 @@ function checkout() {
   form.elements.zone.value = checkoutDraft.zone || "";
   if (mp && ["online", "pix"].includes(checkoutDraft.payWhen))
     form.elements.payWhen.value = checkoutDraft.payWhen;
-  if (
-    menu.methods.includes(checkoutDraft.method) ||
-    (!mp && menu.onlineMode && checkoutDraft.method === "online")
-  )
-    form.elements.method.value = checkoutDraft.method;
   const update = () => {
     const pix = mp && form.elements.payWhen.value === "pix";
-    const payNow = mp && (pix || form.elements.payWhen.value === "online");
     const simulated = pix && menu.onlineMode === "test";
     if (mp) {
-      $("emailField").hidden = !payNow || simulated;
-      form.elements.email.disabled = !payNow || simulated;
-      form.elements.email.required = payNow && !simulated;
-      $("deliveryField").hidden = payNow;
+      $("emailField").hidden = simulated;
+      form.elements.email.disabled = simulated;
+      form.elements.email.required = !simulated;
     }
     checkoutDraft = Object.fromEntries(new FormData(form));
-    const online = payNow || checkoutDraft.method === "online";
-    $("onlineInfo").hidden = !online;
+    $("onlineInfo").hidden = false;
     $("paymentExplanation").textContent = simulated
       ? "O Mercado Pago simula a aprovação automaticamente. Não faça uma transferência."
       : pix
@@ -281,9 +265,7 @@ function checkout() {
       ? simulated
         ? "Simular Pix"
         : "Gerar Pix"
-      : online
-        ? "Ir para pagamento"
-        : "Confirmar pedido";
+      : "Ir para pagamento";
     const z = menu.zones.find((z) => z.name === checkoutDraft.zone);
     $("totals").innerHTML =
       `<div class="sum"><span>Subtotal</span><b>${money(subtotal())}</b></div><div class="sum"><span>Entrega</span><b>${z ? money(z.fee) : "Escolha o bairro"}</b></div><div class="sum total"><span>Total</span><b>${z ? money(subtotal() + z.fee) : "—"}</b></div>`;
@@ -293,8 +275,7 @@ function checkout() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     update();
-    const { method: choice, payWhen, email, ...customer } = checkoutDraft;
-    const method = ["online", "pix"].includes(payWhen) ? "online" : choice;
+    const { payWhen, email, ...customer } = checkoutDraft;
     customer.phone = customer.phone.replace(/\D/g, "");
     if (!/^\d{10,11}$/.test(customer.phone)) {
       $("checkoutError").textContent = "Informe o celular com DDD.";
@@ -306,13 +287,11 @@ function checkout() {
       key: crypto.randomUUID(),
       version: menu.version,
       customer,
-      method,
-      ...(method === "online" && {
-        onlineMode: menu.onlineMode,
-        provider: menu.paymentProvider,
-        ...(payWhen === "pix" && { onlineMethod: "pix" }),
-        email,
-      }),
+      method: "online",
+      onlineMode: menu.onlineMode,
+      provider: menu.paymentProvider,
+      ...(payWhen === "pix" && { onlineMethod: "pix" }),
+      email,
       expectedTotal: subtotal() + z.fee,
       lines: cart.map(({ id, qty, extras, note }) => ({
         id,
@@ -483,7 +462,7 @@ function drawTracking(o) {
       ? "Teste · Pagamento simulado"
       : o.state === "cancelado"
         ? "Pedido pago online. Consulte a loja sobre o estorno."
-        : "Pagamento online confirmado · Não pague na entrega.";
+        : "Pagamento online confirmado.";
     document.querySelector(".track-head").after(info);
   }
   $("copyLink").onclick = async () => {
