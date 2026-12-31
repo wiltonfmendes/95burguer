@@ -50,6 +50,8 @@ export async function connect({ url, directory, production }) {
     await tx.query(
       "CREATE TABLE IF NOT EXISTS delivery95.catalog (id integer PRIMARY KEY, version integer NOT NULL DEFAULT 1, data jsonb NOT NULL)",
     );
+    await tx.query(`CREATE TABLE IF NOT EXISTS delivery95.photos (
+      path text PRIMARY KEY, original bytea NOT NULL, thumbnail bytea NOT NULL)`);
     await tx.query(`CREATE TABLE IF NOT EXISTS delivery95.orders (
       id serial PRIMARY KEY, request_id uuid UNIQUE NOT NULL, fingerprint text NOT NULL,
       token uuid UNIQUE NOT NULL, state text NOT NULL DEFAULT 'recebido',

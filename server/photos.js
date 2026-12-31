@@ -1,0 +1,92 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { fail } from "./rules.js";
+
+export const photoSchema = z.object({
+  productId: z.string().min(1).max(90).nullable(),
+  src: z.string().min(1).max(1500000),
+});
+
+// Only accept small raster images. Decode and re-encode so no original metadata is served.
+export async function processPhoto(data, photo) {
+  if (!photo) return null;
+  const logo = photo.productId === null;
+  const target = logo
+    ? data
+    : data.products.find((p) => p.id === photo.productId);
+  if (!target) throw fail("Produto não encontrado.");
+  const match =
+    /^data:image\/(webp|jpeg|png);base64,([a-zA-Z0-9+/]+={0,2})$/.exec(
+      photo.src,
+    );
+  if (!match) throw fail("Escolha uma foto em JPG, PNG ou WebP.");
+  const { default: sharp } = await import("sharp");
+  const path = "/media/foto-" + randomUUID() + ".webp";
+  try {
+    const input = sharp(Buffer.from(match[2], "base64"), {
+      limitInputPixels: 1600000,
+      failOn: "warning",
+    });
+    const meta = await input.metadata();
+    if (meta.format !== match[1] || (meta.pages || 1) > 1) throw Error();
+    const full = await input
+      .rotate()
+      .resize(logo ? 512 : 900, logo ? 512 : 900, {
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 84 })
+      .toBuffer();
+    const mini = await sharp(full)
+      .resize(logo ? 160 : 320, logo ? 160 : 320, {
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 76 })
+      .toBuffer();
+    if (full.length > 512000 || mini.length > 100000) throw Error();
+    target[logo ? "logo" : "image"] = path;
+    return { path, full, mini };
+  } catch {
+    throw fail(
+      "Não consegui preparar a imagem. Tente outra foto ou uma captura de tela.",
+    );
+  }
+}
+
+// Called inside the same transaction that saved the new catalog version.
+export async function savePhotos(tx, data, photo) {
+  if (photo)
+    await tx.query(
+      "INSERT INTO delivery95.photos (path,original,thumbnail) VALUES ($1,$2,$3)",
+      [photo.path, photo.full, photo.mini],
+    );
+  const paths = new Set(
+    [data.logo, ...data.products.map((p) => p.image)].filter((p) =>
+      p.startsWith("/media/foto-"),
+    ),
+  );
+  const { rows } = await tx.query("SELECT path FROM delivery95.photos");
+  const existing = new Set(rows.map((r) => r.path));
+  for (const path of paths)
+    if (!existing.has(path))
+      throw fail("Essa foto não está disponível. Escolha a imagem novamente.");
+  for (const path of existing)
+    if (!paths.has(path))
+      await tx.query("DELETE FROM delivery95.photos WHERE path=$1", [path]);
+}
+
+export function servePhoto(db) {
+  return async (req, res) => {
+    const column = req.query.mini === "1" ? "thumbnail" : "original";
+    const { rows } = await db.query(
+      "SELECT " + column + " AS bytes FROM delivery95.photos WHERE path=$1",
+      [req.path],
+    );
+    if (!rows.length) return res.sendStatus(404);
+    res
+      .set("Cache-Control", "public, max-age=86400, immutable")
+      .type("image/webp")
+      .send(Buffer.from(rows[0].bytes));
+  };
+}

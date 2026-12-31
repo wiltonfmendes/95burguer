@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { ticketPdf } from "./ticket.js";
+import { photoSchema, processPhoto, savePhotos, servePhoto } from "./photos.js";
 import { stonePayments } from "./stone.js";
 import { mercadoPagoPayments } from "./mercadopago.js";
 import {
@@ -90,7 +91,7 @@ export function makeApp(
     helmet({
       contentSecurityPolicy: {
         directives: {
-          "img-src": ["'self'", "https:", "data:"],
+          "img-src": ["'self'", "https:", "data:", "blob:"],
           "script-src": ["'self'"],
           "style-src": ["'self'"],
           "upgrade-insecure-requests": production ? [] : null,
@@ -98,6 +99,8 @@ export function makeApp(
       },
     }),
   );
+  app.get(/^\/media\/foto-[a-f0-9-]{36}\.webp$/, servePhoto(db));
+  const parseJson = express.json({ limit: "512kb" });
   app.use(
     "/api",
     (req, res, next) => {
@@ -110,7 +113,10 @@ export function makeApp(
         return res.status(403).json({ error: "Origem inválida." });
       next();
     },
-    express.json({ limit: "512kb" }),
+    (req, res, next) =>
+      req.method === "PUT" && req.path === "/admin/menu"
+        ? next()
+        : parseJson(req, res, next),
   );
   app.post("/api/mercadopago/webhook", limiter(1, 180), mp.webhook);
   app.get("/pagamento/retorno/:token", (req, res) => {
@@ -275,22 +281,35 @@ export function makeApp(
   app.get("/api/admin/menu", async (req, res) =>
     res.json(await first(db, catalogSql)),
   );
-  app.put("/api/admin/menu", async (req, res) => {
-    const { version, data } = z
-      .object({ version: z.number().int().positive(), data: catalogSchema })
-      .parse(req.body);
-    const row = await first(
-      db,
-      "UPDATE delivery95.catalog SET data=$1,version=version+1 WHERE id=1 AND version=$2 RETURNING version,data",
-      [JSON.stringify(data), version],
-    );
-    if (!row)
-      throw fail(
-        "Outra pessoa alterou o cardápio. Atualize o painel antes de salvar.",
-        409,
-      );
-    res.json(row);
-  });
+  app.put(
+    "/api/admin/menu",
+    express.json({ limit: "2mb" }),
+    async (req, res) => {
+      const { version, data, photo } = z
+        .object({
+          version: z.number().int().positive(),
+          data: catalogSchema,
+          photo: photoSchema.optional(),
+        })
+        .parse(req.body);
+      const image = await processPhoto(data, photo);
+      const row = await db.transaction(async (tx) => {
+        const saved = await first(
+          tx,
+          "UPDATE delivery95.catalog SET data=$1,version=version+1 WHERE id=1 AND version=$2 RETURNING version,data",
+          [JSON.stringify(data), version],
+        );
+        if (!saved)
+          throw fail(
+            "Outra pessoa alterou o cardápio. Atualize o painel antes de salvar.",
+            409,
+          );
+        await savePhotos(tx, data, image);
+        return saved;
+      });
+      res.json(row);
+    },
+  );
   const kitchenOrders = `SELECT id,token,state,created_at,updated_at,details,
       COALESCE(mp_paid_at,stone_paid_at) AS paid_at,mp_method,mp_order_id
       FROM delivery95.orders
@@ -362,6 +381,10 @@ export function makeApp(
     }),
   );
   app.use((err, req, res, next) => {
+    if (err.status === 413)
+      return res
+        .status(413)
+        .json({ error: "Arquivo muito grande. Escolha uma foto menor." });
     if (err instanceof z.ZodError)
       return res.status(400).json({
         error: "Confira os campos informados.",

@@ -116,6 +116,20 @@ select:focus-visible {
   gap: 9px;
   white-space: nowrap;
 }
+.brand img {
+  width: clamp(38px, 7vw, 54px);
+  height: clamp(38px, 7vw, 54px);
+  border-radius: 10px;
+  object-fit: contain;
+}
+.brand img:not([hidden]) + b {
+  display: none;
+}
+.food-card img[src^="/media/foto-"],
+.product-photo[src^="/media/foto-"] {
+  object-fit: contain;
+  background: #fff;
+}
 .brand b {
   font:
     italic 800 35px/0.95 BarlowDisplay,

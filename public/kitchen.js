@@ -8,12 +8,16 @@ import {
   fitMobileDialog,
   icons,
   methods,
+  picture,
+  imageFallback,
   money,
   productPrice,
   stages,
   toast,
 } from "./shared.js";
 import { bindOrderTools, closeTicket } from "./kitchen-tools.js";
+import { photoField, setupPhoto } from "./photos.js";
+imageFallback();
 icons();
 fitMobileDialog($("editor"));
 let catalog,
@@ -190,8 +194,12 @@ $("content").addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
-async function persist(data) {
-  catalog = await api("/admin/menu", "PUT", { version: catalog.version, data });
+async function persist(data, photo) {
+  catalog = await api("/admin/menu", "PUT", {
+    version: catalog.version,
+    data,
+    photo,
+  });
   status();
 }
 function action(label, symbol, attr) {
@@ -201,7 +209,7 @@ function showMenu() {
   const m = menu();
   $("content").innerHTML =
     `<section class="k-section"><div class="section-head"><h2>Categorias</h2><button class="secondary" id="newCategory">+ Categoria</button></div>${m.categories.map((c, i) => `<div class="admin-row"><strong>${esc(c.name)}</strong><div class="row-actions">${action("Editar categoria", "pencil", 'data-cat="' + i + '"')}${action("Excluir categoria", "trash-2", 'data-delcat="' + i + '"')}</div></div>`).join("")}</section>
- <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div>${m.products.map((p, i) => `<div class="admin-row"><div><strong>${esc(p.name)}</strong><small>${productPrice(p)} · ${p.available ? "Disponível" : "Pausado"}</small></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div></div>`).join("")}</section>`;
+ <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div><p class="quiet">Toque na foto de um produto para trocar a imagem.</p>${m.products.map((p, i) => `<div class="admin-row"><div class="product-summary"><button class="product-thumb" data-prod="${i}" aria-label="Trocar foto de ${esc(p.name)}"><img src="${picture(p, true)}" alt="" loading="lazy" data-fallback>${icon("pencil")}</button><div><strong>${esc(p.name)}</strong><small>${productPrice(p)} · ${p.available ? "Disponível" : "Pausado"}</small></div></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div></div>`).join("")}</section>`;
   $("newCategory").onclick = () => editCategory();
   $("newProduct").onclick = () =>
     m.categories.length ? editProduct() : toast("Crie uma categoria primeiro.");
@@ -210,7 +218,13 @@ function showMenu() {
     .forEach((b) => (b.onclick = () => editCategory(+b.dataset.cat)));
   document
     .querySelectorAll("[data-prod]")
-    .forEach((b) => (b.onclick = () => editProduct(+b.dataset.prod)));
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          b.classList.contains("product-thumb")
+            ? editPicture(+b.dataset.prod)
+            : editProduct(+b.dataset.prod)),
+    );
   for (const [attr, list] of [
     ["delcat", "categories"],
     ["delprod", "products"],
@@ -264,15 +278,20 @@ function pairs(raw, extra = false) {
       };
     });
 }
-function editor(title, body, onSave) {
+function editor(title, body, onSave, saveText = "Salvar") {
   $("editorBody").innerHTML =
-    `<h2>${title}</h2><form id="editForm">${body}<p class="error" id="editError" role="alert"></p><button class="primary full">Salvar</button></form>`;
+    `<h2>${esc(title)}</h2><form id="editForm">${body}<p class="error" id="editError" role="alert"></p><button class="primary full">${saveText}</button></form>`;
   $("editor").showModal();
   $("editorBody").scrollTop = 0;
   $("editForm").onsubmit = async (e) => {
     e.preventDefault();
-    const b = e.target.querySelector("button");
+    const b = e.target.querySelector("button:not([type=button])");
+    if (b.disabled) return;
     b.disabled = true;
+    $("closeEditor").disabled = true;
+    $("editor").oncancel = (event) => event.preventDefault();
+    e.target.querySelector(".photo-picker")?.setAttribute("inert", "");
+    b.textContent = "Salvando…";
     try {
       await onSave(Object.fromEntries(new FormData(e.target)));
       $("editor").close();
@@ -283,10 +302,17 @@ function editor(title, body, onSave) {
       if (err.status === 401) problem(err);
     } finally {
       b.disabled = false;
+      b.textContent = saveText;
+      $("closeEditor").disabled = false;
+      $("editor").oncancel = null;
+      e.target.querySelector(".photo-picker")?.removeAttribute("inert");
     }
   };
 }
 $("closeEditor").onclick = () => $("editor").close();
+$("editor").onclose = () => {
+  if (!$("editor").open) $("editorBody").replaceChildren();
+};
 function editCategory(i) {
   const cat = menu().categories[i] || { id: crypto.randomUUID(), name: "" };
   editor(
@@ -310,6 +336,21 @@ function editCategory(i) {
     },
   );
 }
+function editPicture(i) {
+  const product = menu().products[i];
+  let photo;
+  editor(
+    product.name,
+    photoField("image", product.image),
+    async (f) => {
+      const m = structuredClone(menu());
+      m.products[i].image = f.image.trim();
+      await persist(m, photo());
+    },
+    "Salvar foto",
+  );
+  photo = setupPhoto($("editForm"), product.id, true);
+}
 function editProduct(i) {
   const p = menu().products[i] || {
     id: crypto.randomUUID(),
@@ -318,9 +359,11 @@ function editProduct(i) {
     extras: [],
     category: menu().categories[0].id,
   };
+  let photo;
   editor(
     i === undefined ? "Novo produto" : "Editar produto",
-    field("name", "Nome", p.name, 'required maxlength="90"') +
+    photoField("image", p.image) +
+      field("name", "Nome", p.name, 'required maxlength="90"') +
       textarea("description", "Descrição", p.description, 'maxlength="500"') +
       field(
         "price",
@@ -336,7 +379,6 @@ function editProduct(i) {
             `<option value="${esc(c.id)}" ${c.id === p.category ? "selected" : ""}>${esc(c.name)}</option>`,
         )
         .join("")}</select></label>` +
-      field("image", "Link da foto", p.image, 'placeholder="https://…"') +
       textarea(
         "extras",
         "Adicionais · nome | preço",
@@ -360,9 +402,10 @@ function editProduct(i) {
         extras: pairs(f.extras, true),
         available: !!f.available,
       };
-      await persist(m);
+      await persist(m, photo());
     },
   );
+  photo = setupPhoto($("editForm"), p.id);
   const { onSale, salePrice } = $("editForm").elements;
   function toggleSaleField() {
     $("saleField").hidden = !onSale.checked;
@@ -375,38 +418,48 @@ function editProduct(i) {
 function settings() {
   const m = menu();
   $("content").innerHTML =
-    `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${field("logo", "Link do logo", m.logo)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
+    `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${photoField("logo", m.logo)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
  ${textarea("zones", "Bairros atendidos · bairro | taxa em reais", m.zones.map((z) => z.name + " | " + reais(z.fee)).join("\n"), 'placeholder="Centro | 5,00"')}
  <h3>Pagamento online</h3><p class="quiet">Novos pedidos entram na cozinha somente após a confirmação do pagamento.</p>
  <h3>Recebimento de pedidos</h3><label class="choice"><input type="checkbox" name="open" ${m.open ? "checked" : ""}>Loja aberta para pedidos</label><p class="quiet">A abertura e o fechamento são manuais.</p><p class="error" id="settingsError" role="alert"></p><button class="primary">Salvar configurações</button></form>`;
+  const photo = setupPhoto($("settingsForm"));
   $("settingsForm").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
     const f = Object.fromEntries(new FormData(form));
-    const button = form.querySelector("button");
+    const button = form.querySelector("button:not([type=button])");
+    if (button.disabled) return;
     button.disabled = true;
+    form.querySelector(".photo-picker").inert = true;
+    button.textContent = "Salvando…";
     try {
       const zones = pairs(f.zones);
       if (f.open && !zones.length)
         throw Error("Cadastre um bairro antes de abrir a loja.");
-      await persist({
-        ...m,
-        name: f.name,
-        logo: f.logo.trim(),
-        whatsapp: f.whatsapp.replace(/\D/g, ""),
-        hours: f.hours,
-        estimate: f.estimate,
-        minimum: amount(f.minimum),
-        zones,
-        open: !!f.open,
-      });
-      settings();
+      await persist(
+        {
+          ...m,
+          name: f.name,
+          logo: f.logo.trim(),
+          whatsapp: f.whatsapp.replace(/\D/g, ""),
+          hours: f.hours,
+          estimate: f.estimate,
+          minimum: amount(f.minimum),
+          zones,
+          open: !!f.open,
+        },
+        photo(),
+      );
+      if (form.isConnected) settings();
       toast("Configurações salvas.");
     } catch (err) {
-      $("settingsError").textContent = err.message;
+      if (form.isConnected) $("settingsError").textContent = err.message;
+      else toast(err.message);
       if (err.status === 401) problem(err);
     } finally {
       button.disabled = false;
+      form.querySelector(".photo-picker").inert = false;
+      button.textContent = "Salvar configurações";
     }
   };
 }

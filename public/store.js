@@ -14,6 +14,7 @@ import {
   save,
   stages,
   stored,
+  thumbnail,
   toast,
 } from "./shared.js";
 import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
@@ -121,7 +122,7 @@ function renderMenu() {
           normalizarTexto(p.name + " " + p.description).includes(search),
       );
       return items.length
-        ? `<section class="group"><div class="group-title"><h3>${esc(c.name)}</h3><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="cards">${items.map((p) => `<button class="food-card" data-product="${esc(p.id)}"><img src="${picture(p)}" alt="" data-fallback loading="lazy" width="162" height="134"><span class="food-copy"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small>${productPrice(p)}</span><span class="plus">${icon("plus")}</span></button>`).join("")}</div></section>`
+        ? `<section class="group"><div class="group-title"><h3>${esc(c.name)}</h3><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="cards">${items.map((p) => `<button class="food-card" data-product="${esc(p.id)}"><img src="${picture(p, true)}" alt="" data-fallback loading="lazy" width="162" height="134"><span class="food-copy"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small>${productPrice(p)}</span><span class="plus">${icon("plus")}</span></button>`).join("")}</div></section>`
         : "";
     })
     .join("");
@@ -549,6 +550,15 @@ $("search").oninput = () => {
 };
 async function loadMenu() {
   menu = await api("/menu");
+  const brand = document.querySelector(".brand");
+  brand.querySelector("img")?.remove();
+  if (menu.logo) {
+    const logo = new Image();
+    logo.alt = "";
+    logo.dataset.storeLogo = "";
+    logo.src = resolverLinkImagem(thumbnail(menu.logo));
+    brand.prepend(logo);
+  }
   $("modal").setAttribute("aria-labelledby", "dialogLabel");
   document.querySelector(".brand span").textContent = /^95\s*burgu?er$/i.test(
     menu.name,

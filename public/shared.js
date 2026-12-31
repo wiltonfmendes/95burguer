@@ -12,9 +12,11 @@ export const esc = (value) =>
         c
       ],
   );
-export const picture = (p) =>
+export const thumbnail = (url) =>
+  url?.startsWith("/media/foto-") ? url + "?mini=1" : url;
+export const picture = (p, small = false) =>
   esc(
-    resolverLinkImagem(p.image) ||
+    resolverLinkImagem(small ? thumbnail(p.image) : p.image) ||
       (p.id === "8jkakoXsibFaUZ4Tezfh"
         ? "/media/x-bacon.webp"
         : "/media/product-placeholder.svg"),

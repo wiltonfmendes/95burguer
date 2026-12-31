@@ -24,6 +24,14 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
    Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
+### Fotos pelo celular
+
+Em **Cardápio**, toque na miniatura do produto. Escolha **Tirar foto** ou **Galeria**, ajuste a posição com o dedo e use **Mostrar inteira** para enquadrar uma garrafa, por exemplo. Toque em **Usar foto** e depois em **Salvar foto**. Para um produto novo use **+ Produto**, preencha os dados e toque em **Salvar**.
+
+Para trocar o logotipo, vá a **Loja e entrega**, selecione a imagem e finalize com **Salvar configurações**. A opção **Remover** restaura a aparência padrão depois de salvar. O campo para usar um link continua disponível.
+
+O navegador prepara o enquadramento antes do envio. O servidor valida a imagem, descarta os metadados e grava duas versões WebP no PostgreSQL do Supabase em `delivery95.photos`. A mesma transação atualiza o cardápio e remove os arquivos que deixaram de ser usados. Somente a loja autenticada pode gravar imagens. As fotos publicadas são públicas e podem permanecer em cache por até um dia.
+
 ### Reenviar o acompanhamento e imprimir a comanda
 
 No painel **Pedidos**, em andamento ou no histórico, confira o nome e o número do pedido. **Copiar link** copia o acompanhamento individual. **WhatsApp** abre uma mensagem para o telefone informado na compra. Confira o destinatário antes de enviar. Quem recebe o link consegue ver o acompanhamento sem senha.
