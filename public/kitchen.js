@@ -20,13 +20,15 @@ import {
 import { bindOrderTools, closeTicket } from "./kitchen-tools.js";
 import { photoField, setupPhoto } from "./photos.js";
 import { bannerEditor } from "./banner-editor.js";
+import { dashboard, periodPicker } from "./reports.js";
 setupTheme();
 imageFallback();
 icons();
 fitMobileDialog($("editor"));
 let catalog,
   tab = "orders",
-  historyView = false,
+  orderView = "0",
+  readPeriod,
   cursors = [null],
   generation = 0,
   poll;
@@ -84,8 +86,39 @@ function problem(err) {
 function status() {
   const s = $("shopStatus");
   s.textContent = menu().open ? "Loja aberta" : "Loja fechada";
-  s.classList.toggle("closed", !menu().open);
+  s.setAttribute("aria-checked", String(menu().open));
 }
+async function quickChange(index) {
+  const change = structuredClone(menu());
+  const shop = index === undefined;
+  if (shop && !change.open && !change.zones.length)
+    return toast("Salve ao menos um bairro em Loja e entrega antes de abrir.");
+  let message;
+  if (shop) {
+    change.open = !change.open;
+    message = change.open
+      ? "Loja aberta para pedidos."
+      : "Loja fechada para novos pedidos.";
+  } else {
+    const p = change.products[index];
+    p.available = !p.available;
+    message = p.available
+      ? "Produto visível no cardápio."
+      : "Produto ocultado do cardápio.";
+  }
+  const panel = $("panel");
+  panel.inert = true;
+  try {
+    await persist(change);
+    if (tab === "menu") showMenu();
+    toast(message);
+  } catch (e) {
+    problem(e);
+  } finally {
+    panel.inert = false;
+  }
+}
+$("shopStatus").onclick = () => quickChange();
 function selectTab(value) {
   tab = value;
   generation++;
@@ -95,9 +128,9 @@ function selectTab(value) {
     .querySelectorAll("[data-tab]")
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (tab === "orders") {
-    cursors = [null];
-    showOrders();
-  } else if (tab === "menu") showMenu();
+    orderFilters();
+  } else if (tab === "stats") dashboard(problem);
+  else if (tab === "menu") showMenu();
   else if (tab === "banner") bannerEditor(menu, persist, problem);
   else settings();
 }
@@ -131,33 +164,51 @@ function orderCard(o) {
  </div>
  ${next[o.state] ? `<div class="order-actions"><button class="secondary" data-id="${o.id}" data-from="${o.state}" data-to="cancelado" data-paid="${online && !test}">Cancelar</button><button class="primary" data-id="${o.id}" data-from="${o.state}" data-to="${next[o.state][0]}">${next[o.state][1]}</button></div>` : ""}</article>`;
 }
+function orderFilters() {
+  $("content").innerHTML = `<div class="order-filters">
+ <div class="order-nav"><button id="activeOrders" data-view="0">Em andamento</button><button id="closedOrders" data-view="1">Histórico</button><button data-view="all">Todos</button></div>
+ <div id="periodPicker"></div></div><div id="orderList"></div>`;
+  const reload = () => {
+    cursors = [null];
+    for (const b of document.querySelectorAll("[data-view]")) {
+      b.className = b.dataset.view === orderView ? "primary" : "secondary";
+      b.setAttribute("aria-pressed", String(b.dataset.view === orderView));
+    }
+    showOrders();
+  };
+  for (const b of document.querySelectorAll("[data-view]"))
+    b.onclick = () => {
+      orderView = b.dataset.view;
+      reload();
+    };
+  readPeriod = periodPicker(false, reload);
+  reload();
+}
 async function showOrders() {
+  if (tab !== "orders" || !$("orderList")) return;
   const id = ++generation;
   clearTimeout(poll);
+  const query = readPeriod();
+  if (query === null) {
+    $("orderList").replaceChildren();
+    return;
+  }
   const before = cursors.at(-1);
   try {
     const rows = await api(
       "/admin/orders?history=" +
-        (historyView ? "1" : "0") +
+        orderView +
+        "&" +
+        query +
         (before ? "&before=" + before : ""),
     );
     if (id !== generation) return;
-    $("content").innerHTML =
-      `<div class="order-nav"><button id="activeOrders" class="${!historyView ? "primary" : "secondary"}">Em andamento</button><button id="closedOrders" class="${historyView ? "primary" : "secondary"}">Histórico</button><button class="iconbtn" id="reloadOrders" aria-label="Atualizar pedidos">${icon("refresh-cw")}</button></div>
-  ${rows.length ? `<div class="kitchen-grid">${rows.map(orderCard).join("")}</div>` : `<div class="empty-note">${historyView ? "Nenhum pedido finalizado nesta página." : "Nenhum pedido em andamento."}</div>`}
-  <div class="order-nav">${before ? '<button class="secondary" id="previous">Voltar</button>' : ""}${rows.length === 50 ? '<button class="secondary" id="older">Mais antigos</button>' : ""}</div>`;
+    $("orderList").innerHTML =
+      (rows.length
+        ? `<div class="kitchen-grid">${rows.map(orderCard).join("")}</div>`
+        : `<div class="empty-note">${orderView === "0" && !query ? "Nenhum pedido em andamento." : "Nenhum pedido com esses filtros."}</div>`) +
+      `<div class="order-nav">${before ? '<button class="secondary" id="previous">Voltar</button>' : ""}${rows.length === 50 ? '<button class="secondary" id="older">Mais antigos</button>' : ""}</div>`;
     bindOrderTools(rows, menu().name);
-    $("activeOrders").onclick = () => {
-      historyView = false;
-      cursors = [null];
-      showOrders();
-    };
-    $("closedOrders").onclick = () => {
-      historyView = true;
-      cursors = [null];
-      showOrders();
-    };
-    $("reloadOrders").onclick = showOrders;
     if ($("previous"))
       $("previous").onclick = () => {
         cursors.pop();
@@ -172,7 +223,7 @@ async function showOrders() {
     if (id !== generation) return;
     if (e.status === 401) return problem(e);
     closeTicket();
-    $("content").innerHTML = '<p class="error">' + esc(e.message) + "</p>";
+    $("orderList").innerHTML = '<p class="error">' + esc(e.message) + "</p>";
   }
   if (id === generation) poll = setTimeout(showOrders, 8000);
 }
@@ -201,12 +252,17 @@ $("content").addEventListener("click", async (e) => {
   }
 });
 async function persist(data, photo, iconSrc) {
-  catalog = await api("/admin/menu", "PUT", {
-    version: catalog.version,
-    data,
-    photo,
-    iconSrc,
-  });
+  $("shopStatus").disabled = true;
+  try {
+    catalog = await api("/admin/menu", "PUT", {
+      version: catalog.version,
+      data,
+      photo,
+      iconSrc,
+    });
+  } finally {
+    $("shopStatus").disabled = false;
+  }
   setFavicon(menu().favicon);
   status();
 }
@@ -217,7 +273,9 @@ function showMenu() {
   const m = menu();
   $("content").innerHTML =
     `<section class="k-section"><div class="section-head"><h2>Categorias</h2><button class="secondary" id="newCategory">+ Categoria</button></div>${m.categories.map((c, i) => `<div class="admin-row"><strong>${esc(c.name)}</strong><div class="row-actions">${action("Editar categoria", "pencil", 'data-cat="' + i + '"')}${action("Excluir categoria", "trash-2", 'data-delcat="' + i + '"')}</div></div>`).join("")}</section>
- <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div><p class="quiet">Toque na foto de um produto para trocar a imagem.</p>${m.products.map((p, i) => `<div class="admin-row"><div class="product-summary"><button class="product-thumb" data-prod="${i}" aria-label="Trocar foto de ${esc(p.name)}"><img src="${picture(p, true)}" alt="" loading="lazy" data-fallback>${icon("pencil")}</button><div><strong>${esc(p.name)}</strong><small>${productPrice(p)} · ${p.available ? "Disponível" : "Pausado"}</small></div></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div></div>`).join("")}</section>`;
+ <section class="k-section"><div class="section-head"><h2>Produtos</h2><button class="primary" id="newProduct">+ Produto</button></div><p class="quiet">Toque na foto para trocá-la. Use o botão para mostrar ou ocultar o produto na hora.</p>${m.products.map((p, i) => `<div class="admin-row product-row"><div class="product-summary"><button class="product-thumb" data-prod="${i}" aria-label="Trocar foto de ${esc(p.name)}"><img src="${picture(p, true)}" alt="" loading="lazy" data-fallback>${icon("pencil")}</button><div><strong>${esc(p.name)}</strong><small>${productPrice(p)}</small></div></div><div class="row-actions">${action("Editar produto", "pencil", 'data-prod="' + i + '"')}${action("Excluir produto", "trash-2", 'data-delprod="' + i + '"')}</div><button type="button" class="toggle product-toggle" data-toggle="${i}" role="switch" aria-checked="${p.available}" aria-label="Mostrar ${esc(p.name)} no cardápio">${p.available ? "Visível" : "Oculto"}</button></div>`).join("")}</section>`;
+  for (const b of document.querySelectorAll("[data-toggle]"))
+    b.onclick = () => quickChange(+b.dataset.toggle);
   $("newCategory").onclick = () => editCategory();
   $("newProduct").onclick = () =>
     m.categories.length ? editProduct() : toast("Crie uma categoria primeiro.");
@@ -429,7 +487,7 @@ function settings() {
     `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${photoField("logo", m.logo)}${photoField("favicon", m.favicon)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
  ${textarea("zones", "Bairros atendidos · bairro | taxa em reais", m.zones.map((z) => z.name + " | " + reais(z.fee)).join("\n"), 'placeholder="Centro | 5,00"')}
  <h3>Pagamento online</h3><p class="quiet">Novos pedidos entram na cozinha somente após a confirmação do pagamento.</p>
- <h3>Recebimento de pedidos</h3><label class="choice"><input type="checkbox" name="open" ${m.open ? "checked" : ""}>Loja aberta para pedidos</label><p class="quiet">A abertura e o fechamento são manuais.</p><p class="error" id="settingsError" role="alert"></p><button class="primary">Salvar configurações</button></form>`;
+ <p class="quiet">Para abrir ou fechar a loja, use o botão no topo do painel.</p><p class="error" id="settingsError" role="alert"></p><button class="primary">Salvar configurações</button></form>`;
   const photo = setupPhoto(
     $("settingsForm").querySelector('[data-photo="logo"]'),
   );
@@ -447,11 +505,11 @@ function settings() {
     button.textContent = "Salvando…";
     try {
       const zones = pairs(f.zones);
-      if (f.open && !zones.length)
+      if (menu().open && !zones.length)
         throw Error("Cadastre um bairro antes de abrir a loja.");
       await persist(
         {
-          ...m,
+          ...menu(),
           name: f.name,
           logo: f.logo.trim(),
           favicon: f.favicon,
@@ -460,7 +518,6 @@ function settings() {
           estimate: f.estimate,
           minimum: amount(f.minimum),
           zones,
-          open: !!f.open,
         },
         photo(),
         favicon(),

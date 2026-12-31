@@ -1,3 +1,22 @@
+.visit-options {
+  flex-basis: 100%;
+  max-width: 100%;
+  line-height: 1.5;
+}
+.visit-options summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 10px 0;
+}
+.visit-options p {
+  max-width: 580px;
+}
+.visit-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
 .foot {
   align-items: center;
   gap: 8px;

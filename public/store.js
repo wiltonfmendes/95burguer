@@ -21,6 +21,7 @@ import {
 } from "./shared.js";
 import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
 import { renderBanner, visibleBanner } from "./banner.js";
+import { setupVisits, visitId } from "./visits.js";
 setupTheme();
 const hero = document.querySelector(".hero");
 hero.onclick = (e) => {
@@ -337,7 +338,7 @@ function historyEntry({ id, token, state, total, created }) {
 async function sendPending(payload) {
   let order;
   try {
-    order = await api("/orders", "POST", payload);
+    order = await api("/orders", "POST", { ...payload, visitId: visitId() });
   } catch (err) {
     if (err.status && err.status < 500 && err.status !== 429) {
       save("pending", null);
@@ -619,6 +620,13 @@ async function start() {
     return;
   }
   const token = new URLSearchParams(location.hash.slice(1)).get("pedido");
+  setupVisits(
+    Boolean(
+      token ||
+      stored("pending", null) ||
+      document.referrer.startsWith(location.origin + "/admin"),
+    ),
+  );
   if (token) track(token);
   else if (stored("pending", null))
     sendPending(stored("pending")).catch((e) => toast(e.message));

@@ -21,6 +21,7 @@ import {
 } from "./photos.js";
 import { stonePayments } from "./stone.js";
 import { mercadoPagoPayments } from "./mercadopago.js";
+import { report, range, within, visitRecorder, linkVisit } from "./reports.js";
 import {
   catalogSchema,
   orderSchema,
@@ -156,6 +157,7 @@ export function makeApp(
       products: data.products.filter((p) => p.available),
     });
   });
+  app.post("/api/visits", limiter(1, 60), visitRecorder(db));
   app.post("/api/orders", limiter(10, 50), async (req, res) => {
     if (req.body?.method !== "online")
       throw fail(
@@ -164,6 +166,7 @@ export function makeApp(
       );
     const input = orderSchema.parse(req.body);
     const fingerprint = hash(JSON.stringify(input));
+    let inserted = false;
     const row = await db.transaction(async (tx) => {
       const find = () =>
         first(tx, "SELECT * FROM delivery95.orders WHERE request_id=$1", [
@@ -189,6 +192,7 @@ export function makeApp(
           VALUES($1,$2,$3,$4,'aguardando_pagamento') ON CONFLICT(request_id) DO NOTHING RETURNING *`,
           [input.key, fingerprint, randomUUID(), JSON.stringify(details)],
         );
+        inserted = !!order;
         order ??= await find();
       }
       if (order.fingerprint !== fingerprint)
@@ -203,6 +207,9 @@ export function makeApp(
         "O pagamento online mudou. Confira as opções disponíveis.",
         409,
       );
+    // Optional analytics must never interfere with checkout or its idempotency key.
+    if (inserted && req.body.visitId)
+      void linkVisit(db, req.body.visitId, row.id).catch(() => {});
     const prepared =
       row.state === "aguardando_pagamento"
         ? await active.prepare(row, input.email)
@@ -333,8 +340,16 @@ export function makeApp(
       FROM delivery95.orders
       WHERE state NOT IN ('aguardando_pagamento','pagamento_falhou')
         AND (details->>'method' <> 'online' OR COALESCE(mp_paid_at,stone_paid_at) IS NOT NULL)`;
+  app.get("/api/admin/stats", async (req, res) =>
+    res.json(await report(db, req.query)),
+  );
   app.get("/api/admin/orders", async (req, res) => {
     const closed = req.query.history === "1";
+    const all = req.query.history === "all";
+    const period =
+      req.query.from !== undefined || req.query.to !== undefined
+        ? range(req.query)
+        : null;
     const before = z.coerce
       .number()
       .int()
@@ -343,8 +358,13 @@ export function makeApp(
       .parse(req.query.before || 2147483647);
     const orders = await db.query(
       `${kitchenOrders}
-        AND (state IN ('entregue','cancelado'))=$1 AND id<$2 ORDER BY id DESC LIMIT 50`,
-      [closed, before],
+        AND ($1::boolean IS NULL OR (state IN ('entregue','cancelado'))=$1) AND id<$2
+        ${period ? "AND " + within("created_at", 3) : ""} ORDER BY id DESC LIMIT 50`,
+      [
+        all ? null : closed,
+        before,
+        ...(period ? [period.from, period.to] : []),
+      ],
     );
     res.json(orders.rows);
   });

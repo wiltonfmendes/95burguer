@@ -24,6 +24,18 @@ Sem `DATABASE_URL`, o computador usa PostgreSQL embarcado (PGlite) em `.local/da
    Para fazer uma oferta, edite o produto, marque **Em promoção**, informe um preço menor que o normal e salve. A seção **Promoções** reúne os itens disponíveis em oferta. Ao desmarcar a opção e salvar, o produto volta ao preço normal.
 5. O botão de WhatsApp em **Informações de entrega** e no acompanhamento permite conversar com a loja. O pedido já está registrado quando o cliente recebe o número de confirmação.
 
+### Atalhos e turnos da cozinha
+
+O botão no topo do painel abre ou fecha a loja para novos pedidos. Salve ao menos um bairro antes de abrir. Em **Cardápio**, use **Visível** ou **Oculto** para incluir ou retirar um produto sem apagar o cadastro. Os dois controles salvam na hora.
+
+Em **Pedidos**, use **Em andamento**, **Histórico** ou **Todos** e selecione uma noite. A fila inicial inclui todas as datas. Cada noite começa às 6h e termina antes das 6h do dia seguinte, no horário de Brasília. Um pedido de sábado às 2h faz parte da noite de sexta.
+
+Em **Resumo**, filtre por noite, últimas 7 ou 30 noites ou intervalo de até 92 noites. O faturamento bruto soma os pagamentos online reais confirmados de pedidos não cancelados, agrupados pelo momento do pedido. Inclui a entrega. O ticket médio divide esse total pelos pedidos pagos. Confira custos, tarifas e estornos separadamente. Para usar os totais em uma planilha, toque em **Baixar resumo por noite (.csv)**.
+
+O relatório de visitas começa na ativação. Uma sessão de navegação usa um identificador aleatório temporário por aba. A medição relaciona esse identificador ao número do pedido para conferir o pagamento, sem copiar dados de contato ou endereços IP para as tabelas de visitas. Após 30 minutos sem atividade, uma visita sem compra entra na contagem de abandono. A confirmação posterior de um pagamento pode alterar esse resultado. As visitas são agrupadas pela entrada no site, por isso a quantidade de visitas com compra pode diferir da quantidade de pedidos.
+
+O cliente pode desativar a medição em **Privacidade das visitas**, no rodapé. O navegador pode bloqueá-la. Com visitas ativas, o servidor descarta diariamente os registros de medição com mais de 90 dias. O relatório de vendas usa os pedidos existentes, inclusive anteriores à medição de visitas.
+
 ### Fotos pelo celular
 
 Em **Cardápio**, toque na miniatura do produto. Escolha **Tirar foto** ou **Galeria**, ajuste a posição com o dedo e use **Mostrar inteira** para enquadrar uma garrafa, por exemplo. Toque em **Usar foto** e depois em **Salvar foto**. Para um produto novo use **+ Produto**, preencha os dados e toque em **Salvar**.

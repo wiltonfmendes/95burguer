@@ -83,6 +83,15 @@ export async function connect({ url, directory, production }) {
     await tx.query(
       "CREATE INDEX IF NOT EXISTS orders_queue ON delivery95.orders ((state IN ('entregue','cancelado')),id DESC)",
     );
+    await tx.query("CREATE INDEX IF NOT EXISTS orders_created ON delivery95.orders(created_at)");
+    await tx.query(`CREATE TABLE IF NOT EXISTS delivery95.visits (
+      id uuid PRIMARY KEY, started_at timestamptz NOT NULL DEFAULT now(),
+      last_seen timestamptz NOT NULL DEFAULT now())`);
+    await tx.query("CREATE INDEX IF NOT EXISTS visits_started ON delivery95.visits(started_at)");
+    await tx.query(`CREATE TABLE IF NOT EXISTS delivery95.visit_orders (
+      order_id integer PRIMARY KEY REFERENCES delivery95.orders(id) ON DELETE CASCADE,
+      visit_id uuid NOT NULL REFERENCES delivery95.visits(id) ON DELETE CASCADE)`);
+    await tx.query("CREATE INDEX IF NOT EXISTS visits_by_order ON delivery95.visit_orders(visit_id)");
     await tx.query(
       "CREATE TABLE IF NOT EXISTS delivery95.sessions (token text PRIMARY KEY, expires timestamptz NOT NULL)",
     );

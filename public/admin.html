@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/banner.css" />
     <link rel="stylesheet" href="/theme.css" media="screen" />
     <link rel="stylesheet" href="/kitchen.css" />
+    <link rel="stylesheet" href="/reports.css" />
     <script type="module" src="/kitchen.js"></script>
   </head>
   <body>
@@ -46,10 +47,11 @@
       <div id="panel" hidden>
         <div class="kitchen-head">
           <h1 class="shop-head">Cozinha</h1>
-          <span class="status" id="shopStatus"></span>
+          <button class="toggle shop-toggle" type="button" id="shopStatus" role="switch" aria-label="Loja aberta" aria-checked="false"></button>
         </div>
         <nav class="tabs" aria-label="Painel">
           <button data-tab="orders">Pedidos</button
+          ><button data-tab="stats">Resumo</button
           ><button data-tab="menu">Cardápio</button
           ><button data-tab="banner">Banner</button
           ><button data-tab="settings">Loja e entrega</button>
