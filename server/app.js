@@ -12,7 +12,13 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { ticketPdf } from "./ticket.js";
-import { photoSchema, processPhoto, savePhotos, servePhoto } from "./photos.js";
+import {
+  photoSchema,
+  processPhoto,
+  processFavicon,
+  savePhotos,
+  servePhoto,
+} from "./photos.js";
 import { stonePayments } from "./stone.js";
 import { mercadoPagoPayments } from "./mercadopago.js";
 import {
@@ -100,6 +106,16 @@ export function makeApp(
     }),
   );
   app.get(/^\/media\/foto-[a-f0-9-]{36}\.webp$/, servePhoto(db));
+  app.get(/^\/media\/icone-[a-f0-9-]{36}\.png$/, servePhoto(db));
+  app.get("/favicon.ico", async (req, res) => {
+    const { favicon } = await first(
+      db,
+      "SELECT data->>'favicon' AS favicon FROM delivery95.catalog WHERE id=1",
+    );
+    res
+      .set("Cache-Control", "no-store")
+      .redirect(302, favicon ? favicon + "?mini=1" : "/media/favicon.svg");
+  });
   const parseJson = express.json({ limit: "512kb" });
   app.use(
     "/api",
@@ -285,14 +301,16 @@ export function makeApp(
     "/api/admin/menu",
     express.json({ limit: "2mb" }),
     async (req, res) => {
-      const { version, data, photo } = z
+      const { version, data, photo, iconSrc } = z
         .object({
           version: z.number().int().positive(),
           data: catalogSchema,
           photo: photoSchema.optional(),
+          iconSrc: z.string().min(1).max(300000).optional(),
         })
         .parse(req.body);
       const image = await processPhoto(data, photo);
+      const favicon = iconSrc ? await processFavicon(data, iconSrc) : null;
       const row = await db.transaction(async (tx) => {
         const saved = await first(
           tx,
@@ -304,7 +322,7 @@ export function makeApp(
             "Outra pessoa alterou o cardápio. Atualize o painel antes de salvar.",
             409,
           );
-        await savePhotos(tx, data, image);
+        await savePhotos(tx, data, image, favicon);
         return saved;
       });
       res.json(row);

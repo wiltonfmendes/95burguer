@@ -63,9 +63,30 @@ export async function processPhoto(data, photo) {
   }
 }
 
+// The settings screen submits a small square PNG independently of the logo.
+export async function processFavicon(data, src) {
+  const match = /^data:image\/png;base64,([a-zA-Z0-9+/]+={0,2})$/.exec(src);
+  if (!match) throw fail("Escolha outra imagem para o ícone da aba.");
+  const { default: sharp } = await import("sharp");
+  try {
+    const input = sharp(Buffer.from(match[1], "base64"), {
+      limitInputPixels: 256 * 256,
+      failOn: "warning",
+    });
+    const meta = await input.metadata();
+    if (meta.format !== "png" || meta.pages > 1) throw Error();
+    const full = await input.resize(180, 180).png().toBuffer();
+    const mini = await sharp(full).resize(48, 48).png().toBuffer();
+    data.favicon = "/media/icone-" + randomUUID() + ".png";
+    return { path: data.favicon, full, mini };
+  } catch {
+    throw fail("Não consegui preparar o ícone da aba. Escolha outra imagem.");
+  }
+}
+
 // Called inside the same transaction that saved the new catalog version.
-export async function savePhotos(tx, data, photo) {
-  if (photo)
+export async function savePhotos(tx, data, ...photos) {
+  for (const photo of photos.filter(Boolean))
     await tx.query(
       "INSERT INTO delivery95.photos (path,original,thumbnail) VALUES ($1,$2,$3)",
       [photo.path, photo.full, photo.mini],
@@ -77,6 +98,7 @@ export async function savePhotos(tx, data, photo) {
       ...data.products.map((p) => p.image),
     ].filter((p) => p.startsWith("/media/foto-")),
   );
+  if (data.favicon) paths.add(data.favicon);
   const { rows } = await tx.query("SELECT path FROM delivery95.photos");
   const existing = new Set(rows.map((r) => r.path));
   for (const path of paths)
@@ -97,7 +119,7 @@ export function servePhoto(db) {
     if (!rows.length) return res.sendStatus(404);
     res
       .set("Cache-Control", "public, max-age=86400, immutable")
-      .type("image/webp")
+      .type(req.path.endsWith(".png") ? "image/png" : "image/webp")
       .send(Buffer.from(rows[0].bytes));
   };
 }

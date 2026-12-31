@@ -61,6 +61,48 @@
   color: var(--sub);
   margin: 4px 0;
 }
+.tab-sample {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 14px 0 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom: 2px solid var(--red);
+  border-radius: 12px 12px 0 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  max-width: 260px;
+}
+.tab-sample span:first-of-type {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tab-sample span:last-child {
+  color: var(--sub);
+  font-size: 18px;
+}
+@media screen {
+  [data-theme="dark"]
+    :is(.product-thumb, .photo-box, .photo-box img, .crop-panel canvas) {
+    background: var(--raised);
+    border-color: var(--line);
+  }
+  [data-theme="dark"]
+    :is(.product-thumb .icon, .ticket-options [aria-pressed="true"]) {
+    background: var(--red);
+    color: #190e09;
+    border-color: var(--paper);
+  }
+  [data-theme="dark"] #ticketPreview {
+    background: var(--paper);
+  }
+  [data-theme="dark"] .ticket {
+    color-scheme: light;
+  }
+}
 .photo-picker .error {
   color: var(--deep);
 }
@@ -647,6 +689,9 @@ form .crop-panel input[type="range"] {
   }
 }
 @media print {
+  .foot {
+    display: none;
+  }
   @page {
     size: auto;
     margin: 0;

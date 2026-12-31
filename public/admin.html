@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -8,9 +8,11 @@
     />
     <meta name="robots" content="noindex" />
     <title>Cozinha · 95 Burguer</title>
-    <link rel="icon" href="/media/favicon.svg" />
+    <meta name="theme-color" content="#0c0c0d" />
+    <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/banner.css" />
+    <link rel="stylesheet" href="/theme.css" media="screen" />
     <link rel="stylesheet" href="/kitchen.css" />
     <script type="module" src="/kitchen.js"></script>
   </head>
@@ -56,6 +58,9 @@
       </div>
       <p id="bootMessage">Carregando painel…</p>
     </main>
+    <footer class="wrap foot">
+      <button id="switchTheme" type="button">Usar tema claro</button>
+    </footer>
     <dialog id="editor" aria-label="Editar cardápio">
       <div class="dialog-top">
         <span>Cardápio</span

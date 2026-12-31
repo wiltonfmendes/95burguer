@@ -112,6 +112,28 @@ export function stored(key, otherwise) {
 export function save(key, val) {
   localStorage.setItem("95." + key, JSON.stringify(val));
 }
+export function setupTheme() {
+  const toggle = $("switchTheme");
+  const apply = (dark) => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    toggle.textContent = dark ? "Usar tema claro" : "Usar tema escuro";
+    document.querySelector('meta[name="theme-color"]').content = dark
+      ? "#0c0c0d"
+      : "#fffcf7";
+  };
+  apply(stored("theme", "dark") !== "light");
+  toggle.onclick = () => {
+    apply(document.documentElement.dataset.theme !== "dark");
+    try {
+      save("theme", document.documentElement.dataset.theme);
+    } catch {}
+  };
+}
+export function setFavicon(path) {
+  const link = document.querySelector('link[rel="icon"]');
+  const href = path ? path + "?mini=1" : "/media/favicon.svg";
+  if (link.getAttribute("href") !== href) link.href = href;
+}
 export const code = (id) => "#" + String(id).padStart(4, "0");
 export const date = (value) =>
   new Intl.DateTimeFormat("pt-BR", {

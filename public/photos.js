@@ -8,18 +8,22 @@ const album =
 
 export function photoField(name, value = "") {
   const logo = name === "logo";
+  const favicon = name === "favicon";
   const banner = name === "bannerImage";
-  const caption = banner
-    ? "Foto do banner"
-    : logo
-      ? "Logotipo da loja"
-      : "Foto do produto";
-  return `<section class="photo-picker" aria-label="${caption}">
+  const caption = favicon
+    ? "Ícone da aba"
+    : banner
+      ? "Foto do banner"
+      : logo
+        ? "Logotipo da loja"
+        : "Foto do produto";
+  return `<section class="photo-picker" data-photo="${name}" aria-label="${caption}">
   <div class="photo-intro">
     <div class="photo-box">${logo ? "<b>95</b>" : camera}<img hidden alt="Prévia"></div>
     <div><strong>${caption}</strong>
     <p data-help></p></div>
   </div>
+  ${favicon ? '<div class="tab-sample"><img width="18" height="18" alt=""><span></span><span aria-hidden="true">×</span></div>' : ""}
   <div class="photo-actions">
     <button type="button" class="secondary" data-pick="camera">${camera}Tirar foto</button>
     <button type="button" class="secondary" data-pick="album">${album}Galeria</button>
@@ -35,20 +39,28 @@ export function photoField(name, value = "") {
     <button type="button" data-cancel>Cancelar ajuste</button>
   </div>
   <div class="photo-links"><button type="button" data-adjust hidden>Ajustar</button>
-    <button type="button" data-remove hidden>${banner ? "Usar foto original" : "Remover"}</button>
+    <button type="button" data-remove hidden>${favicon ? "Voltar ao ícone original" : banner ? "Usar foto original" : "Remover"}</button>
     <button type="button" data-reset hidden>Desfazer</button>
   </div>
-  <details><summary>Usar um link de imagem</summary>
+  ${
+    favicon
+      ? `<input type="hidden" name="favicon" value="${esc(value)}">`
+      : `<details><summary>Usar um link de imagem</summary>
     <label>Endereço da imagem<input type="text" inputmode="url" name="${name}" maxlength="1000" placeholder="https://…" value="${esc(value)}"></label>
-  </details>
+  </details>`
+  }
   <p class="error" role="alert" hidden></p></section>`;
 }
 
 // The selected file stays on the device until the form is saved.
-export function setupPhoto(form, productId = null, quick = false, onChange) {
-  const box = form.querySelector(".photo-picker");
+export function setupPhoto(root, productId = null, quick = false, onChange) {
+  const box = root.matches(".photo-picker")
+    ? root
+    : root.querySelector(".photo-picker");
+  const form = box.closest("form");
   const find = (s) => box.querySelector(s);
   const field = find("input[name]");
+  const favicon = field.name === "favicon";
   const banner = field.name === "bannerImage";
   const logo = productId === null && !banner;
   const original = field.value;
@@ -58,7 +70,7 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
   const crop = find(".crop-panel"),
     canvas = find("canvas"),
     zoom = find("[type=range]");
-  const size = banner ? 1200 : logo ? 512 : 900;
+  const size = favicon ? 180 : banner ? 1200 : logo ? 512 : 900;
   canvas.width = size;
   canvas.height = banner ? 800 : size;
   const ctx = canvas.getContext("2d");
@@ -72,11 +84,12 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
     error.hidden = !text;
   }
   function refresh() {
-    submit.disabled = loading || !crop.hidden;
+    box.toggleAttribute("data-busy", loading || !crop.hidden);
+    submit.disabled = !!form.querySelector(".photo-picker[data-busy]");
     submit.hidden = quick && !crop.hidden;
     find(".photo-actions").hidden = !crop.hidden;
     find(".photo-links").hidden = !crop.hidden;
-    find("details").hidden = !crop.hidden;
+    if (!favicon) find("details").hidden = !crop.hidden;
     find(".photo-intro").hidden = !crop.hidden;
     const src = selected?.src || resolverLinkImagem(field.value);
     img.hidden = true;
@@ -88,6 +101,7 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
       help.textContent = "A imagem não abriu. Escolha outra foto.";
     };
     if (src && /^(https:\/\/|\/media\/|data:image\/)/i.test(src)) img.src = src;
+    else if (favicon) img.src = "/media/favicon.svg";
     else if (banner) img.src = "/media/chapa-540.webp";
     else if (productId === "8jkakoXsibFaUZ4Tezfh" && !src)
       img.src = "/media/x-bacon.webp";
@@ -107,6 +121,21 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
             : logo
               ? "Aparece no topo da loja."
               : "Use a câmera ou escolha uma foto do celular.";
+    if (favicon) {
+      const sample = find(".tab-sample");
+      sample.hidden = !crop.hidden;
+      sample.querySelector("img").src = img.src;
+      const updateName = () => {
+        sample.querySelector("span").textContent =
+          (form.elements.name.value.trim() || "Sua loja") + " · Delivery";
+      };
+      form.elements.name.oninput = updateName;
+      updateName();
+      if (!loading)
+        help.textContent = selected
+          ? "Confira a prévia e toque em Salvar configurações."
+          : "Aparece ao lado do nome do site no navegador. Use uma imagem simples e quadrada.";
+    }
     find("[data-remove]").hidden = !src;
     find("[data-reset]").hidden = !selected && field.value === original;
     find("[data-adjust]").hidden = !selected;
@@ -170,7 +199,7 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
   function openCrop(photo) {
     draft = { ...photo };
     crop.hidden = false;
-    find("details").open = false;
+    if (!favicon) find("details").open = false;
     if (photo.zoom !== undefined) {
       zoom.value = photo.zoom;
       draw();
@@ -261,7 +290,7 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
     refresh();
   }
   function usePhoto() {
-    let src = canvas.toDataURL("image/webp", 0.9);
+    let src = canvas.toDataURL(favicon ? "image/png" : "image/webp", 0.9);
     if (src.startsWith("data:image/png") && !logo)
       src = canvas.toDataURL("image/jpeg", 0.9);
     if (src.length > 1500000) src = canvas.toDataURL("image/jpeg", 0.76);
@@ -277,6 +306,7 @@ export function setupPhoto(form, productId = null, quick = false, onChange) {
   return () => {
     if (loading) throw Error("Aguarde a foto terminar de carregar.");
     if (draft) throw Error("Toque em Usar foto ou cancele o ajuste.");
+    if (selected && favicon) return selected.src;
     if (selected)
       return {
         productId,

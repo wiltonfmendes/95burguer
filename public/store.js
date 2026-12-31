@@ -12,6 +12,8 @@ import {
   picture,
   productPrice,
   save,
+  setFavicon,
+  setupTheme,
   stages,
   stored,
   thumbnail,
@@ -19,20 +21,7 @@ import {
 } from "./shared.js";
 import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
 import { renderBanner, visibleBanner } from "./banner.js";
-function theme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("switchTheme").textContent = dark ? "Usar tema claro" : "Usar tema escuro";
-  document.querySelector('meta[name="theme-color"]').content = dark
-    ? "#0c0c0d"
-    : "#fffcf7";
-}
-theme(stored("theme", "dark") !== "light");
-$("switchTheme").onclick = () => {
-  theme(document.documentElement.dataset.theme !== "dark");
-  try {
-    save("theme", document.documentElement.dataset.theme);
-  } catch {}
-};
+setupTheme();
 const hero = document.querySelector(".hero");
 hero.onclick = (e) => {
   if (!e.target.closest(".hero-link") || !menu) return;
@@ -578,6 +567,7 @@ $("search").oninput = () => {
 };
 async function loadMenu() {
   menu = await api("/menu");
+  setFavicon(menu.favicon);
   renderBanner(hero, visibleBanner(menu));
   hero.removeAttribute("aria-busy");
   const brand = document.querySelector(".brand");

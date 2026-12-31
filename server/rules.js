@@ -26,6 +26,10 @@ export const catalogSchema = z
     hours: z.string().trim().max(120),
     whatsapp: z.string().regex(/^(?:\d{10,15})?$/),
     logo: asset,
+    favicon: z
+      .string()
+      .regex(/^(?:\/media\/icone-[a-f0-9-]{36}\.png)?$/)
+      .optional(),
     banner: z
       .object({
         image: asset,

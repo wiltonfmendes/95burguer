@@ -12,12 +12,15 @@ import {
   imageFallback,
   money,
   productPrice,
+  setFavicon,
+  setupTheme,
   stages,
   toast,
 } from "./shared.js";
 import { bindOrderTools, closeTicket } from "./kitchen-tools.js";
 import { photoField, setupPhoto } from "./photos.js";
 import { bannerEditor } from "./banner-editor.js";
+setupTheme();
 imageFallback();
 icons();
 fitMobileDialog($("editor"));
@@ -42,6 +45,7 @@ function login(msg = "") {
 async function boot() {
   try {
     catalog = await api("/admin/menu");
+    setFavicon(menu().favicon);
     $("bootMessage").hidden = true;
     $("login").hidden = true;
     $("logout").hidden = false;
@@ -196,12 +200,14 @@ $("content").addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
-async function persist(data, photo) {
+async function persist(data, photo, iconSrc) {
   catalog = await api("/admin/menu", "PUT", {
     version: catalog.version,
     data,
     photo,
+    iconSrc,
   });
+  setFavicon(menu().favicon);
   status();
 }
 function action(label, symbol, attr) {
@@ -420,11 +426,16 @@ function editProduct(i) {
 function settings() {
   const m = menu();
   $("content").innerHTML =
-    `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${photoField("logo", m.logo)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
+    `<form class="settings-form k-section" id="settingsForm"><h2>Loja e entrega</h2>${field("name", "Nome da loja", m.name, 'required maxlength="90"')}${photoField("logo", m.logo)}${photoField("favicon", m.favicon)}${field("whatsapp", "WhatsApp da loja com código do país", m.whatsapp, 'inputmode="tel"')}${field("hours", "Horário de atendimento", m.hours, 'placeholder="Ex. terça a domingo, 18h às 23h"')}${field("estimate", "Previsão de entrega", m.estimate, 'placeholder="Ex. 35–50 min"')}${field("minimum", "Pedido mínimo em reais", reais(m.minimum), 'required inputmode="decimal"')}
  ${textarea("zones", "Bairros atendidos · bairro | taxa em reais", m.zones.map((z) => z.name + " | " + reais(z.fee)).join("\n"), 'placeholder="Centro | 5,00"')}
  <h3>Pagamento online</h3><p class="quiet">Novos pedidos entram na cozinha somente após a confirmação do pagamento.</p>
  <h3>Recebimento de pedidos</h3><label class="choice"><input type="checkbox" name="open" ${m.open ? "checked" : ""}>Loja aberta para pedidos</label><p class="quiet">A abertura e o fechamento são manuais.</p><p class="error" id="settingsError" role="alert"></p><button class="primary">Salvar configurações</button></form>`;
-  const photo = setupPhoto($("settingsForm"));
+  const photo = setupPhoto(
+    $("settingsForm").querySelector('[data-photo="logo"]'),
+  );
+  const favicon = setupPhoto(
+    $("settingsForm").querySelector('[data-photo="favicon"]'),
+  );
   $("settingsForm").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
@@ -432,7 +443,7 @@ function settings() {
     const button = form.querySelector("button:not([type=button])");
     if (button.disabled) return;
     button.disabled = true;
-    form.querySelector(".photo-picker").inert = true;
+    form.inert = true;
     button.textContent = "Salvando…";
     try {
       const zones = pairs(f.zones);
@@ -443,6 +454,7 @@ function settings() {
           ...m,
           name: f.name,
           logo: f.logo.trim(),
+          favicon: f.favicon,
           whatsapp: f.whatsapp.replace(/\D/g, ""),
           hours: f.hours,
           estimate: f.estimate,
@@ -451,6 +463,7 @@ function settings() {
           open: !!f.open,
         },
         photo(),
+        favicon(),
       );
       if (form.isConnected) settings();
       toast("Configurações salvas.");
@@ -460,7 +473,7 @@ function settings() {
       if (err.status === 401) problem(err);
     } finally {
       button.disabled = false;
-      form.querySelector(".photo-picker").inert = false;
+      form.inert = false;
       button.textContent = "Salvar configurações";
     }
   };

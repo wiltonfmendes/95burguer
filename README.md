@@ -32,6 +32,12 @@ Para trocar o logotipo, vá a **Loja e entrega**, selecione a imagem e finalize 
 
 O navegador prepara o enquadramento antes do envio. O servidor valida a imagem, descarta os metadados e grava duas versões WebP no PostgreSQL do Supabase em `delivery95.photos`. A mesma transação atualiza o cardápio e remove os arquivos que deixaram de ser usados. Somente a loja autenticada pode gravar imagens. As fotos publicadas são públicas e podem permanecer em cache por até um dia.
 
+### Ícone da aba e tema do painel
+
+Em **Loja e entrega**, procure **Ícone da aba** logo abaixo do logotipo. Toque em **Galeria** ou **Tirar foto**, ajuste o recorte e toque em **Usar foto**. Confira a prévia com o nome da loja e toque em **Salvar configurações** no fim da página. Para recuperar o ícone padrão, toque em **Voltar ao ícone original** e salve.
+
+O ícone aparece na aba do navegador, tanto no cardápio quanto no painel. É independente do logotipo. O painel e a loja compartilham a preferência de tema no navegador. Use o botão no rodapé para alternar entre claro e escuro. As comandas continuam em preto sobre branco.
+
 ### Banner da página inicial
 
 Em **Banner**, escolha um modelo e edite o título, o destaque e a mensagem. Para trocar a imagem, toque em **Tirar foto** ou **Galeria**. Deixe a parte principal do lanche à direita, ajuste o zoom e toque em **Usar foto**.

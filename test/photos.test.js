@@ -121,4 +121,52 @@ test("fotos do cardápio e logotipo são protegidos na edição e salvos junto c
   delete edit.data.banner;
   assert.equal((await save(edit)).status, 200);
   assert.equal(await count(), 0);
+
+  const iconUrl = base + "/favicon.ico";
+  const settings = await load();
+  assert.equal((await fetch(iconUrl)).url, base + "/media/favicon.svg");
+  assert.equal(
+    (await save({ ...settings, iconSrc: "data:image/png;base64,ZmFrZQ==" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await save({
+        ...settings,
+        data: { ...settings.data, favicon: "https://example.org/icon" },
+      })
+    ).status,
+    400,
+  );
+  const iconSrc =
+    "data:image/png;base64," +
+    (
+      await sharp(Buffer.from(src.split(",")[1], "base64"))
+        .resize(180, 180)
+        .png()
+        .toBuffer()
+    ).toString("base64");
+  const withIcon = await (
+    await save({ ...settings, iconSrc }, { productId: null, src })
+  ).json();
+  assert.equal(await count(), 2);
+  const iconPath = withIcon.data.favicon;
+  assert.match(iconPath, /^\/media\/icone-[a-f0-9-]+\.png$/);
+  const icon = await fetch(iconUrl);
+  assert.equal(icon.url, base + iconPath + "?mini=1");
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  const meta = await sharp(Buffer.from(await icon.arrayBuffer())).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ["png", 48, 48]);
+  await verify(withIcon.data.logo, 512);
+  assert.equal((await save({ ...settings, iconSrc })).status, 409);
+  assert.equal(await count(), 2);
+  const replaced = await (await save({ ...withIcon, iconSrc })).json();
+  assert.notEqual(replaced.data.favicon, iconPath);
+  assert.equal((await fetch(base + iconPath)).status, 404);
+  replaced.data.favicon = "";
+  assert.equal((await save(replaced)).status, 200);
+  assert.equal(await count(), 1);
+  assert.equal((await fetch(iconUrl)).url, base + "/media/favicon.svg");
+  await verify(withIcon.data.logo, 512);
 });
