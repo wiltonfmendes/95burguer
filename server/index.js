@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { connect } from "./database.js";
 import { makeApp } from "./app.js";
+import { validateAdminPassword } from "./rules.js";
 const production = process.env.NODE_ENV === "production";
 const host = production ? "0.0.0.0" : "127.0.0.1";
 const port = Number(process.env.PORT || 3095);
@@ -32,13 +33,15 @@ if (!password && !production) {
     password = (await readFile(file, "utf8")).trim();
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
-    password = randomBytes(16).toString("base64url");
+    password = randomBytes(6).toString("base64url");
     await writeFile(file, password, { flag: "wx", mode: 0o600 });
   }
   console.log("Senha do painel de testes em " + resolve(file));
+  // Keep previously generated local test credentials usable.
+  if (!password) throw Error("O arquivo de senha local está vazio.");
+} else {
+  validateAdminPassword(password);
 }
-if (!password || password.length < 12)
-  throw Error("Defina ADMIN_PASSWORD com pelo menos 12 caracteres.");
 const db = await connect({
   url: process.env.DATABASE_URL,
   directory: resolve(".local/database"),

@@ -6,9 +6,20 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { connect } from "../server/database.js";
 import { makeApp } from "../server/app.js";
-import { catalogSchema, priceOrder } from "../server/rules.js";
+import {
+  catalogSchema,
+  priceOrder,
+  validateAdminPassword,
+} from "../server/rules.js";
 import { initialMenu } from "../server/menu.js";
 import { ticketLines } from "../public/ticket.js";
+
+test("senha configurada no painel aceita até 8 caracteres sem truncar", () => {
+  for (const password of ["A2b!5z", "A2b!5z9?", "A2b!5z9🍔"])
+    assert.doesNotThrow(() => validateAdminPassword(password));
+  for (const password of [undefined, "", "   ", "A2b!5z9?x", "A2b!\n"])
+    assert.throws(() => validateAdminPassword(password), /ADMIN_PASSWORD/);
+});
 
 test("comanda destaca adicionais, observações e alertas sem dados de contato", () => {
   const order = {
@@ -133,7 +144,7 @@ test("sem provedor ativo, a loja aberta não registra novos pedidos", async (t) 
 test("pedido, repetição do envio, operação da cozinha e persistência", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "delivery95-"));
   let db = await connect({ directory, production: false });
-  const password = "senha-exclusiva-de-teste";
+  const password = "A2b!5z9?";
   await db.query(
     `UPDATE delivery95.catalog SET data=data || '{"methods":["dinheiro","pix","credito","debito"]}'::jsonb`,
   );

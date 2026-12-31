@@ -1,4 +1,11 @@
 import { z } from "zod";
+export function validateAdminPassword(password) {
+  if (!password?.trim() || /[\r\n]/.test(password))
+    throw Error("Defina ADMIN_PASSWORD com uma senha não vazia em uma linha.");
+  if (Array.from(password).length > 8)
+    throw Error("Defina ADMIN_PASSWORD com no máximo 8 caracteres.");
+}
+
 export const fail = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 const label = z.string().trim().min(1).max(90);
