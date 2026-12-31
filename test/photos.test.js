@@ -87,4 +87,38 @@ test("fotos do cardápio e logotipo são protegidos na edição e salvos junto c
   next.data.products = [];
   assert.equal((await save(next)).status, 200);
   assert.equal(await count(), 0);
+
+  const draft = await load();
+  const bannerPhoto = { target: "banner", productId: null, src };
+  assert.equal((await save(draft, bannerPhoto)).status, 400);
+  draft.data.banner = {
+    label: "Aviso",
+    title: "Abrimos às 18h",
+    highlight: "",
+    message: "Hoje é feriado.",
+    action: "none",
+    button: "",
+    image: "",
+    productId: "",
+  };
+  const published = await (await save(draft, bannerPhoto)).json();
+  const banner = published.data.banner;
+  await verify(banner.image, 900);
+  await verify(banner.image + "?mini=1", 720);
+  assert.equal(published.data.logo, "");
+  published.data.hours = "18h às 23h";
+  assert.equal((await save(published)).status, 200);
+  assert.equal(await count(), 1);
+  assert.deepEqual(
+    (await (await fetch(base + "/api/menu")).json()).banner,
+    banner,
+  );
+  const edit = await load();
+  edit.data.banner.title = " ".repeat(10);
+  assert.equal((await save(edit)).status, 400);
+  edit.data.banner.title = "A".repeat(41);
+  assert.equal((await save(edit)).status, 400);
+  delete edit.data.banner;
+  assert.equal((await save(edit)).status, 200);
+  assert.equal(await count(), 0);
 });

@@ -18,6 +18,34 @@ import {
   toast,
 } from "./shared.js";
 import { normalizarTexto, resolverLinkImagem } from "./legacy-utils.js";
+import { renderBanner, visibleBanner } from "./banner.js";
+function theme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("switchTheme").textContent = dark ? "Usar tema claro" : "Usar tema escuro";
+  document.querySelector('meta[name="theme-color"]').content = dark
+    ? "#0c0c0d"
+    : "#fffcf7";
+}
+theme(stored("theme", "dark") !== "light");
+$("switchTheme").onclick = () => {
+  theme(document.documentElement.dataset.theme !== "dark");
+  try {
+    save("theme", document.documentElement.dataset.theme);
+  } catch {}
+};
+const hero = document.querySelector(".hero");
+hero.onclick = (e) => {
+  if (!e.target.closest(".hero-link") || !menu) return;
+  const banner = visibleBanner(menu);
+  if (banner?.action === "product" && product(banner.productId)) {
+    e.preventDefault();
+    itemDialog(product(banner.productId));
+    return;
+  }
+  category = banner?.action === "offers" ? "offers" : "";
+  $("search").value = "";
+  renderMenu();
+};
 icons();
 fitMobileDialog($("modal"));
 imageFallback();
@@ -550,12 +578,18 @@ $("search").oninput = () => {
 };
 async function loadMenu() {
   menu = await api("/menu");
+  renderBanner(hero, visibleBanner(menu));
+  hero.removeAttribute("aria-busy");
   const brand = document.querySelector(".brand");
   brand.querySelector("img")?.remove();
   if (menu.logo) {
     const logo = new Image();
     logo.alt = "";
     logo.dataset.storeLogo = "";
+    logo.hidden = true;
+    logo.onload = () => {
+      logo.hidden = false;
+    };
     logo.src = resolverLinkImagem(thumbnail(menu.logo));
     brand.prepend(logo);
   }
@@ -585,6 +619,8 @@ async function start() {
     await loadMenu();
   } catch (err) {
     $("openState").textContent = "Loja indisponível";
+    renderBanner(hero);
+    hero.removeAttribute("aria-busy");
     $("products").innerHTML =
       '<p class="error">' +
       esc(err.message) +

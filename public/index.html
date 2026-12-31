@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#221c18" />
+    <meta name="theme-color" content="#0c0c0d" />
     <meta
       name="description"
       content="Peça seu hambúrguer no delivery do 95 Burguer e acompanhe o preparo."
@@ -21,6 +21,8 @@
       crossorigin
     />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/banner.css" />
+    <link rel="stylesheet" href="/theme.css" />
     <script type="module" src="/store.js"></script>
   </head>
   <body>
@@ -41,26 +43,7 @@
       </div>
     </header>
     <main class="wrap">
-      <section class="hero">
-        <img
-          class="hero-image"
-          src="/media/chapa.webp"
-          srcset="/media/chapa-540.webp 540w, /media/chapa.webp 1050w"
-          sizes="(max-width: 860px) 68vw, (max-width: 1240px) 63vw, 730px"
-          fetchpriority="high"
-          alt=""
-        />
-        <div class="hero-copy">
-          <span class="hero-kicker"
-            ><i data-icon="flame"></i> HAMBURGUERIA</span
-          >
-          <h1>Da chapa<br /><em>pra sua casa.</em></h1>
-          <a href="#cardapio" class="hero-link"
-            >Escolher meu lanche <i data-icon="arrow-right"></i
-          ></a>
-        </div>
-        <span class="checker" aria-hidden="true"></span>
-      </section>
+      <section class="hero" aria-label="Destaque da loja" aria-busy="true"></section>
       <div class="info-strip">
         <span id="openState" class="status">Carregando loja…</span
         ><button id="deliveryInfo">
@@ -97,7 +80,7 @@
       </div>
     </main>
     <footer class="wrap foot">
-      <span>95 Burguer</span
+      <button id="switchTheme" type="button">Usar tema claro</button
       ><a href="/admin">Painel da loja <i data-icon="chevron-right"></i></a>
     </footer>
     <button id="mobileBag" class="mobile-bag" hidden></button>

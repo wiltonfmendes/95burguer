@@ -1,0 +1,115 @@
+.foot {
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#switchTheme {
+  min-height: 44px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#switchTheme:before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+#switchTheme:hover {
+  color: var(--red);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0c0c0d;
+  --card: #19191a;
+  --ink: #fff9f2;
+  --sub: #bbb6b1;
+  --line: #353537;
+  --red: #ff8058;
+  --deep: #ff9774;
+  --peach: #ff8058;
+  --tint: #39241f;
+  --green: #70e2a1;
+  --raised: #242425;
+}
+[data-theme="dark"]
+  :is(
+    .top,
+    .bag-top,
+    .step,
+    .secondary,
+    .pay-choices label,
+    .food-card img[src^="/media/foto-"],
+    .product-photo[src^="/media/foto-"]
+  ) {
+  background: var(--card);
+}
+[data-theme="dark"]
+  :is(.brand b, .bag-top b, .chip.selected, .primary, .mobile-bag) {
+  color: #190e09;
+}
+[data-theme="dark"] .chip.selected {
+  background: var(--red);
+  border-color: var(--red);
+}
+[data-theme="dark"] .mobile-bag {
+  box-shadow: 0 4px 20px #0008;
+}
+[data-theme="dark"] .hero {
+  outline: 1px solid #ffffff12;
+  outline-offset: -1px;
+}
+[data-theme="dark"] .hero-link {
+  background: var(--red);
+  color: #190e09;
+}
+[data-theme="dark"] .hero-link:hover {
+  background: var(--deep);
+}
+[data-theme="dark"]
+  :is(
+    form input:not([type="checkbox"]),
+    form select,
+    form textarea,
+    .form-control,
+    .pix-box input
+  ) {
+  color: var(--ink);
+  background: var(--raised);
+  border-color: #595756;
+}
+[data-theme="dark"] ::placeholder {
+  color: #aaa6a2;
+}
+[data-theme="dark"] .error {
+  color: #ff978b;
+}
+[data-theme="dark"] :is(.timeline .done span, .payment-info) {
+  background: #163126;
+  color: var(--green);
+}
+[data-theme="dark"] :is(.summary-box, .empty-note, .toast) {
+  background: var(--raised);
+}
+[data-theme="dark"] .toast {
+  border: 1px solid #636365;
+}
+[data-theme="dark"] .pay-choices label:has(:checked) {
+  background: var(--tint);
+  border-color: var(--red);
+}
+[data-theme="dark"] .pay-choices input[type="radio"] {
+  accent-color: var(--red);
+}
+[data-theme="dark"] dialog::backdrop {
+  background: #000b;
+}
+[data-theme="dark"] .pix-box img {
+  background: white;
+}
+[data-theme="dark"] :focus-visible {
+  outline-color: #ffad83;
+}

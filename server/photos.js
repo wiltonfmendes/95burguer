@@ -3,6 +3,7 @@ import { z } from "zod";
 import { fail } from "./rules.js";
 
 export const photoSchema = z.object({
+  target: z.literal("banner").optional(),
   productId: z.string().min(1).max(90).nullable(),
   src: z.string().min(1).max(1500000),
 });
@@ -10,10 +11,15 @@ export const photoSchema = z.object({
 // Only accept small raster images. Decode and re-encode so no original metadata is served.
 export async function processPhoto(data, photo) {
   if (!photo) return null;
-  const logo = photo.productId === null;
-  const target = logo
-    ? data
-    : data.products.find((p) => p.id === photo.productId);
+  const banner = photo.target === "banner";
+  const logo = !banner && photo.productId === null;
+  if (banner && (!data.banner || photo.productId !== null))
+    throw fail("Confira os dados do banner.");
+  const target = banner
+    ? data.banner
+    : logo
+      ? data
+      : data.products.find((p) => p.id === photo.productId);
   if (!target) throw fail("Produto não encontrado.");
   const match =
     /^data:image\/(webp|jpeg|png);base64,([a-zA-Z0-9+/]+={0,2})$/.exec(
@@ -29,22 +35,25 @@ export async function processPhoto(data, photo) {
     });
     const meta = await input.metadata();
     if (meta.format !== match[1] || (meta.pages || 1) > 1) throw Error();
+    const size = banner ? 1200 : logo ? 512 : 900;
+    const small = banner ? 720 : logo ? 160 : 320;
     const full = await input
       .rotate()
-      .resize(logo ? 512 : 900, logo ? 512 : 900, {
+      .resize(size, size, {
         fit: "inside",
         withoutEnlargement: true,
       })
       .webp({ quality: 84 })
       .toBuffer();
     const mini = await sharp(full)
-      .resize(logo ? 160 : 320, logo ? 160 : 320, {
+      .resize(small, small, {
         fit: "inside",
         withoutEnlargement: true,
       })
-      .webp({ quality: 76 })
+      .webp({ quality: banner ? 80 : 76 })
       .toBuffer();
-    if (full.length > 512000 || mini.length > 100000) throw Error();
+    if (full.length > 512000 || mini.length > (banner ? 320000 : 100000))
+      throw Error();
     target[logo ? "logo" : "image"] = path;
     return { path, full, mini };
   } catch {
@@ -62,9 +71,11 @@ export async function savePhotos(tx, data, photo) {
       [photo.path, photo.full, photo.mini],
     );
   const paths = new Set(
-    [data.logo, ...data.products.map((p) => p.image)].filter((p) =>
-      p.startsWith("/media/foto-"),
-    ),
+    [
+      data.logo,
+      data.banner?.image || "",
+      ...data.products.map((p) => p.image),
+    ].filter((p) => p.startsWith("/media/foto-")),
   );
   const { rows } = await tx.query("SELECT path FROM delivery95.photos");
   const existing = new Set(rows.map((r) => r.path));

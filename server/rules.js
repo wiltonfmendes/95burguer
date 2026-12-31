@@ -19,6 +19,18 @@ export const catalogSchema = z
     hours: z.string().trim().max(120),
     whatsapp: z.string().regex(/^(?:\d{10,15})?$/),
     logo: asset,
+    banner: z
+      .object({
+        image: asset,
+        label: z.string().trim().max(24),
+        title: z.string().trim().min(1).max(40),
+        highlight: z.string().trim().max(32),
+        message: z.string().trim().max(120),
+        action: z.enum(["menu", "offers", "product", "none"]),
+        productId: z.string().trim().max(90),
+        button: z.string().trim().max(28),
+      })
+      .optional(),
     estimate: z.string().trim().max(50),
     minimum: cents,
     zones: z

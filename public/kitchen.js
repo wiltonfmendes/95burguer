@@ -17,6 +17,7 @@ import {
 } from "./shared.js";
 import { bindOrderTools, closeTicket } from "./kitchen-tools.js";
 import { photoField, setupPhoto } from "./photos.js";
+import { bannerEditor } from "./banner-editor.js";
 imageFallback();
 icons();
 fitMobileDialog($("editor"));
@@ -93,6 +94,7 @@ function selectTab(value) {
     cursors = [null];
     showOrders();
   } else if (tab === "menu") showMenu();
+  else if (tab === "banner") bannerEditor(menu, persist, problem);
   else settings();
 }
 document

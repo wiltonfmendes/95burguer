@@ -1,0 +1,102 @@
+.hero {
+  container-type: inline-size;
+  background: #151312;
+}
+.hero:before {
+  background: linear-gradient(
+    90deg,
+    #151312 37%,
+    rgba(21, 19, 18, 0.8) 46%,
+    rgba(21, 19, 18, 0.08) 70%,
+    transparent
+  );
+}
+.hero[aria-busy="true"] {
+  min-height: clamp(195px, 35vw, 338px);
+}
+.hero-copy {
+  overflow-wrap: anywhere;
+}
+.hero-kicker {
+  text-transform: uppercase;
+  max-width: 80%;
+}
+.hero h1 {
+  max-width: 62%;
+  text-wrap: balance;
+}
+.hero.compact-title h1 {
+  font-size: clamp(36px, 5.9cqw, 70px);
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+.hero.long-title h1 {
+  font-size: clamp(30px, 4.6cqw, 54px);
+}
+.hero.has-message h1 {
+  margin-bottom: 12px;
+}
+.hero-message {
+  color: #fff6ec;
+  max-width: 49%;
+  font-size: clamp(14px, 1.6cqw, 18px);
+  line-height: 1.4;
+  margin-bottom: 20px;
+  white-space: pre-line;
+}
+.hero-link {
+  max-width: 85%;
+}
+.hero-copy > :last-child {
+  margin-bottom: 0;
+}
+.hero-kicker,
+.hero h1,
+.hero-message {
+  text-shadow: 0 1px 5px #0009;
+}
+@container (max-width:820px) {
+  .hero .hero-image {
+    width: 68%;
+    object-position: center;
+  }
+  .hero .hero-copy {
+    padding: clamp(16px, 4.5cqw, 28px);
+    padding-bottom: clamp(21px, 5.5cqw, 32px);
+  }
+  .hero h1 {
+    max-width: 82%;
+    margin: 9px 0 15px;
+    font-size: clamp(37px, 11.8cqw, 73px);
+    letter-spacing: -0.035em;
+  }
+  .hero.compact-title h1 {
+    font-size: clamp(30px, 9.8cqw, 61px);
+    max-width: 73%;
+  }
+  .hero.long-title h1 {
+    font-size: clamp(26px, 8cqw, 46px);
+  }
+  .hero .hero-message {
+    max-width: 68%;
+    margin-bottom: 16px;
+  }
+  .hero .hero-kicker {
+    font-size: 10px;
+    letter-spacing: 1.4px;
+  }
+  .hero .hero-link {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 8px 13px;
+    gap: 10px;
+  }
+  .hero .hero-copy {
+    background: linear-gradient(
+      90deg,
+      #151312 32%,
+      rgba(21, 19, 18, 0.68) 53%,
+      transparent 91%
+    );
+  }
+}

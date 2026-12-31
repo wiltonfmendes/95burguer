@@ -8,10 +8,16 @@ const album =
 
 export function photoField(name, value = "") {
   const logo = name === "logo";
-  return `<section class="photo-picker" aria-label="${logo ? "Logotipo" : "Foto do produto"}">
+  const banner = name === "bannerImage";
+  const caption = banner
+    ? "Foto do banner"
+    : logo
+      ? "Logotipo da loja"
+      : "Foto do produto";
+  return `<section class="photo-picker" aria-label="${caption}">
   <div class="photo-intro">
     <div class="photo-box">${logo ? "<b>95</b>" : camera}<img hidden alt="Prévia"></div>
-    <div><strong>${logo ? "Logotipo da loja" : "Foto do produto"}</strong>
+    <div><strong>${caption}</strong>
     <p data-help></p></div>
   </div>
   <div class="photo-actions">
@@ -29,7 +35,7 @@ export function photoField(name, value = "") {
     <button type="button" data-cancel>Cancelar ajuste</button>
   </div>
   <div class="photo-links"><button type="button" data-adjust hidden>Ajustar</button>
-    <button type="button" data-remove hidden>Remover</button>
+    <button type="button" data-remove hidden>${banner ? "Usar foto original" : "Remover"}</button>
     <button type="button" data-reset hidden>Desfazer</button>
   </div>
   <details><summary>Usar um link de imagem</summary>
@@ -39,11 +45,12 @@ export function photoField(name, value = "") {
 }
 
 // The selected file stays on the device until the form is saved.
-export function setupPhoto(form, productId = null, quick = false) {
+export function setupPhoto(form, productId = null, quick = false, onChange) {
   const box = form.querySelector(".photo-picker");
   const find = (s) => box.querySelector(s);
-  const logo = productId === null;
   const field = find("input[name]");
+  const banner = field.name === "bannerImage";
+  const logo = productId === null && !banner;
   const original = field.value;
   const img = find("img"),
     help = find("[data-help]"),
@@ -51,8 +58,9 @@ export function setupPhoto(form, productId = null, quick = false) {
   const crop = find(".crop-panel"),
     canvas = find("canvas"),
     zoom = find("[type=range]");
-  const size = logo ? 512 : 900;
-  canvas.width = canvas.height = size;
+  const size = banner ? 1200 : logo ? 512 : 900;
+  canvas.width = size;
+  canvas.height = banner ? 800 : size;
   const ctx = canvas.getContext("2d");
   const submit = form.querySelector("button:not([type=button])");
   let selected,
@@ -80,23 +88,29 @@ export function setupPhoto(form, productId = null, quick = false) {
       help.textContent = "A imagem não abriu. Escolha outra foto.";
     };
     if (src && /^(https:\/\/|\/media\/|data:image\/)/i.test(src)) img.src = src;
+    else if (banner) img.src = "/media/chapa-540.webp";
     else if (productId === "8jkakoXsibFaUZ4Tezfh" && !src)
       img.src = "/media/x-bacon.webp";
     else img.removeAttribute("src");
     help.textContent = loading
       ? "Preparando a foto…"
       : selected
-        ? quick
-          ? "Confira e toque em Salvar foto."
-          : "Para publicar, toque em Salvar no fim da página."
+        ? banner
+          ? "Confira a prévia e toque em Publicar banner."
+          : quick
+            ? "Confira e toque em Salvar foto."
+            : "Para publicar, toque em Salvar no fim da página."
         : src
           ? "Para trocar, escolha uma nova imagem."
-          : logo
-            ? "Aparece no topo da loja."
-            : "Use a câmera ou escolha uma foto do celular.";
+          : banner
+            ? "Use uma foto horizontal, com o lanche à direita."
+            : logo
+              ? "Aparece no topo da loja."
+              : "Use a câmera ou escolha uma foto do celular.";
     find("[data-remove]").hidden = !src;
     find("[data-reset]").hidden = !selected && field.value === original;
     find("[data-adjust]").hidden = !selected;
+    onChange?.(selected?.src || field.value.trim());
   }
   function discard() {
     selected = null;
@@ -118,26 +132,26 @@ export function setupPhoto(form, productId = null, quick = false) {
   };
   function draw() {
     const { image } = draft;
-    const min = size / Math.max(image.width, image.height);
-    const max = (size / Math.min(image.width, image.height)) * 3;
+    const min = Math.min(size / image.width, canvas.height / image.height);
+    const max = Math.max(size / image.width, canvas.height / image.height) * 3;
     const factor = min * Math.pow(max / min, Number(zoom.value) / 100);
     const w = image.width * factor,
       h = image.height * factor;
-    const limit = (pos, length) =>
-      Math.sign(pos) * Math.min(Math.abs(pos), Math.abs(size - length) / 2);
-    draft.x = limit(draft.x, w);
-    draft.y = limit(draft.y, h);
+    const limit = (pos, length, edge) =>
+      Math.sign(pos) * Math.min(Math.abs(pos), Math.abs(edge - length) / 2);
+    draft.x = limit(draft.x, w, size);
+    draft.y = limit(draft.y, h, canvas.height);
     draft.zoom = zoom.value;
     ctx.clearRect(0, 0, size, size);
     if (!logo) {
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = banner ? "#171210" : "#fff";
       ctx.fillRect(0, 0, size, size);
     }
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
       image,
       (size - w) / 2 + draft.x,
-      (size - h) / 2 + draft.y,
+      (canvas.height - h) / 2 + draft.y,
       w,
       h,
     );
@@ -145,7 +159,9 @@ export function setupPhoto(form, productId = null, quick = false) {
   function frame(whole) {
     draft.x = draft.y = 0;
     const { width, height } = draft.image;
-    const ratio = Math.max(width, height) / Math.min(width, height);
+    const ratio =
+      Math.max(size / width, canvas.height / height) /
+      Math.min(size / width, canvas.height / height);
     zoom.value = whole
       ? 0
       : Math.ceil((100 * Math.log(ratio)) / Math.log(3 * ratio));
@@ -261,7 +277,12 @@ export function setupPhoto(form, productId = null, quick = false) {
   return () => {
     if (loading) throw Error("Aguarde a foto terminar de carregar.");
     if (draft) throw Error("Toque em Usar foto ou cancele o ajuste.");
-    if (selected) return { productId, src: selected.src };
+    if (selected)
+      return {
+        productId,
+        src: selected.src,
+        ...(banner ? { target: "banner" } : {}),
+      };
     if (field.value && !/^(https:\/\/|\/media\/)/i.test(field.value.trim()))
       throw Error(
         "Confira o endereço da imagem ou escolha uma foto da galeria.",

@@ -32,6 +32,16 @@ Para trocar o logotipo, vá a **Loja e entrega**, selecione a imagem e finalize 
 
 O navegador prepara o enquadramento antes do envio. O servidor valida a imagem, descarta os metadados e grava duas versões WebP no PostgreSQL do Supabase em `delivery95.photos`. A mesma transação atualiza o cardápio e remove os arquivos que deixaram de ser usados. Somente a loja autenticada pode gravar imagens. As fotos publicadas são públicas e podem permanecer em cache por até um dia.
 
+### Banner da página inicial
+
+Em **Banner**, escolha um modelo e edite o título, o destaque e a mensagem. Para trocar a imagem, toque em **Tirar foto** ou **Galeria**. Deixe a parte principal do lanche à direita, ajuste o zoom e toque em **Usar foto**.
+
+Escolha se o botão abre o cardápio, as promoções ou um produto. Para um aviso, use **Não mostrar botão**. Confira a prévia e toque em **Publicar banner**. Para desfazer uma campanha, escolha **Restaurar banner original** e publique de novo.
+
+Cadastre os descontos em **Cardápio**. O banner só divulga a oferta. Se o produto sair do cardápio ou não houver promoções, o botão abre o cardápio completo.
+
+A loja abre no tema escuro. O cliente pode mudar o tema no rodapé e a escolha fica salva no navegador.
+
 ### Reenviar o acompanhamento e imprimir a comanda
 
 No painel **Pedidos**, em andamento ou no histórico, confira o nome e o número do pedido. **Copiar link** copia o acompanhamento individual. **WhatsApp** abre uma mensagem para o telefone informado na compra. Confira o destinatário antes de enviar. Quem recebe o link consegue ver o acompanhamento sem senha.
